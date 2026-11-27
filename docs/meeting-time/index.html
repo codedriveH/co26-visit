@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="theme-color" content="#181715">
+  <title>집회 시간 의견 조사 안내</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500&display=swap">
+  <style>
+    /* 이 페이지 전용 스타일입니다. 순회 방문 신청 화면(../style.css)과 따로 둡니다. */
+    :root {
+      --canvas: #faf9f5;
+      --paper: #ffffff;
+      --surface-soft: #f5f0e8;
+      --surface-card: #efe9de;
+      --surface-dark: #181715;
+      --hairline: #e6dfd8;
+      --line-strong: #b9b2a6;
+      --ink: #141413;
+      --body: #3d3d3a;
+      --muted: #6c6a64;
+      --on-dark: #faf9f5;
+      --on-dark-soft: #a09d96;
+      --primary: #cc785c;
+      --primary-active: #a9583e;
+      --tint: #f3ddd3;
+
+      --serif: Copernicus, "Tiempos Headline", "Noto Serif KR", "Nanum Myeongjo", AppleMyungjo, Batang, serif;
+      --sans: StyreneB, Inter, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic",
+        "Noto Sans KR", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    h1, h2, p, ul, blockquote, figure { margin: 0; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--body);
+      font-family: var(--sans);
+      font-size: 18px;
+      line-height: 1.75;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+
+    .top {
+      padding: 28px 20px 24px;
+      padding-top: calc(28px + env(safe-area-inset-top, 0px));
+      background: var(--surface-dark);
+      color: var(--on-dark);
+    }
+    .top-inner { max-width: 680px; margin: 0 auto; }
+    .kicker { font-size: 17px; color: var(--on-dark-soft); }
+    h1 {
+      margin-top: 8px;
+      font-family: var(--serif);
+      font-size: 28px;
+      font-weight: 500;
+      line-height: 1.35;
+      letter-spacing: -0.3px;
+    }
+
+    .letter {
+      max-width: 680px;
+      margin: 20px auto 40px;
+      padding: 28px 20px 32px;
+      padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+      background: var(--paper);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+    }
+    @media (max-width: 719px) {
+      .letter { margin: 0 0 32px; border-left: 0; border-right: 0; border-radius: 0; }
+    }
+
+    .letter p { color: var(--ink); }
+    .letter p + p { margin-top: 14px; }
+    .lead {
+      font-family: var(--serif);
+      font-size: 20px;
+      line-height: 1.7;
+      color: var(--ink);
+    }
+
+    h2 {
+      margin: 36px 0 14px;
+      padding: 10px 14px 9px 14px;
+      border-left: 6px solid var(--primary);
+      background: var(--tint);
+      border-radius: 0 8px 8px 0;
+      font-family: var(--serif);
+      font-size: 21px;
+      font-weight: 500;
+      line-height: 1.4;
+      color: var(--ink);
+    }
+
+    figure.quote { margin: 16px 0; }
+    figure.quote blockquote {
+      padding: 14px 16px;
+      background: var(--surface-soft);
+      border-left: 3px solid var(--line-strong);
+      border-radius: 0 8px 8px 0;
+      font-family: var(--serif);
+      font-size: 18px;
+      line-height: 1.75;
+      color: var(--ink);
+    }
+    figure.quote figcaption {
+      margin-bottom: 6px;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    ul.points {
+      margin: 14px 0;
+      padding: 0;
+      list-style: none;
+    }
+    ul.points li {
+      position: relative;
+      margin-bottom: 10px;
+      padding: 12px 14px 12px 40px;
+      background: var(--surface-card);
+      border-radius: 10px;
+      color: var(--ink);
+    }
+    ul.points li::before {
+      content: "✓";
+      position: absolute;
+      left: 14px;
+      top: 12px;
+      color: var(--primary-active);
+      font-weight: 700;
+    }
+
+    .ask {
+      margin: 16px 0;
+      padding: 18px 16px;
+      border: 2px solid var(--primary);
+      border-radius: 12px;
+      background: var(--paper);
+    }
+    .ask-label {
+      display: inline-block;
+      margin-bottom: 8px;
+      padding: 2px 12px;
+      border-radius: 9999px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .ask p { font-size: 19px; font-weight: 600; }
+
+    .sign {
+      margin-top: 36px;
+      padding-top: 20px;
+      border-top: 1px solid var(--hairline);
+      text-align: right;
+      font-family: var(--serif);
+      font-size: 20px;
+      color: var(--ink);
+    }
+  </style>
+</head>
+<body>
+
+  <header class="top">
+    <div class="top-inner">
+      <p class="kicker">📢 주말 봉사를 더 효과적으로 하기 위한</p>
+      <h1>집회 시간 의견 조사 안내</h1>
+    </div>
+  </header>
+
+  <main class="letter">
+
+    <p class="lead">어부는 물고기가 잘 잡히는 때에 그물을 던집니다. 우리도 사람들을 가장 잘 만날 수 있는 시간에 봉사하면 어떨까요?</p>
+    <p>따라서 장로의 회는 주말 봉사를 더 효과적으로 할 수 있도록 집회 시간을 조정하는 안을 고려하고 있습니다.</p>
+
+    <h2>왜 바꾸려고 합니까?</h2>
+
+    <p>최근 주말 오전에는 문을 연 곳이 거의 없어 사람들을 만나기 어려울 때가 많습니다. 특히 일요일 오전에는 많은 사람이 아직 쉬고 있어서, 주택가를 방문하는 전도인들도 부담을 느낍니다. 반면에 오후에는 상가가 모두 문을 열고, 집에 있는 사람들도 더 많습니다.</p>
+
+    <figure class="quote">
+      <figcaption>2022년 지역대회</figcaption>
+      <blockquote>“호별 방문을 하는데 집에 아무도 없는 것과 같죠. 그렇다면 사람들이 집에 있을 만한 시간에 증거해 보는 것이 어떻습니까?”</blockquote>
+    </figure>
+
+    <figure class="quote">
+      <figcaption>마크 샌더슨 형제의 연설</figcaption>
+      <blockquote>“반드시 시간을 더 많이 들여야만 하는 것은 아닌데요, ‘시간을 잘 활용’하기만 해도 가능합니다. … ‘힘을 더 쓰는 것보다 효율을 높이라.’ 사실, 작은 변화만으로도 더 효율적으로 일할 수 있습니다.”</blockquote>
+      <blockquote style="margin-top:8px">“사람들이 집에 있을 가능성이 더 많은 시간에 맞춰서 봉사해 보는 건 어떨까요?”</blockquote>
+    </figure>
+
+    <p>봉사하는 시간과 방법을 조정하면 열정도 새로워집니다.</p>
+
+    <figure class="quote">
+      <figcaption>2022년 지역대회 회견</figcaption>
+      <blockquote>“이제 우리는 다양한 방법으로 봉사하고 있습니다. 그 덕분에 봉사에 대한 열정과 열심을 유지할 수 있죠.”</blockquote>
+    </figure>
+
+    <figure class="quote">
+      <figcaption>JW 방송 (2026년 4월), 한 가족의 대화</figcaption>
+      <blockquote>“봉사할 때는 ‘나 편한 대로만이 아니라 내 시간과 힘을 들여서 희생적으로 봉사하나?’ … 사람들을 더 만날 수 있는 시간에 봉사하는 것처럼 말이야.”</blockquote>
+    </figure>
+
+    <h2>주말 봉사를 위해 집회 시간 변경이 필요합니다</h2>
+
+    <p>일요일 봉사를 오후로 옮기면 더 많은 사람을 만날 수 있습니다. 하지만 지금은 일요일 오후 4시에 집회가 있어서, 봉사를 오후로 옮기면 시간이 빠듯해집니다.</p>
+    <p>그래서 장로의 회는 집회 요일을 <strong>화요일과 토요일</strong>로 바꾸는 안을 생각하고 있습니다. 이렇게 바꾸면 다음과 같은 유익이 있습니다.</p>
+
+    <ul class="points">
+      <li>일요일에는 집회 없이 오후 2시에 여유 있게 봉사할 수 있습니다.</li>
+      <li>날이 긴 여름에는 일요일 봉사를 다시 오전으로 옮길 수도 있습니다.</li>
+      <li>주말 이틀 모두 사람들을 가장 잘 만날 수 있는 시간에 봉사하게 됩니다.</li>
+    </ul>
+
+    <p>다시 말해 주말 봉사를 효과적으로 하려면, 봉사 시간만이 아니라 집회 시간도 함께 조정해야 합니다.</p>
+
+    <h2>형제자매들의 의견을 듣고 싶습니다</h2>
+
+    <p>며칠 안에 집단 감독자가 한 분 한 분께 전화를 드릴 예정입니다. 아래 내용을 생각해 두셨다가 편하게 말씀해 주세요.</p>
+
+    <div class="ask">
+      <span class="ask-label">생각해 주실 점</span>
+      <p>세속 일, 건강, 교통, 개인 사정 등으로 화요일·토요일 집회에 참석하기 어려운 점이 있습니까?</p>
+    </div>
+
+    <p>각자의 상황을 솔직히 말씀해 주시면 감사하겠습니다. 형편이 어려운 분들의 사정도 장로의 회가 충분히 고려하겠습니다.</p>
+
+    <p class="sign">청주 중부 회중 장로의 회</p>
+
+  </main>
+
+</body>
+</html>
