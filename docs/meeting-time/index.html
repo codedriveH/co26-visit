@@ -183,7 +183,9 @@
       white-space: nowrap;
     }
     .schedule .meet { font-weight: 700; }
-    .schedule .none { color: var(--muted); }
+    .schedule .none { color: var(--muted); font-weight: 400; }
+    /* 봉사 시간: 코랄색 굵은 글씨로 강조 */
+    .schedule .svc { color: var(--primary-active); font-weight: 700; }
 
     .list-title {
       margin: 18px 0 8px;
@@ -303,8 +305,8 @@
       <div class="option-body">
         <table class="schedule">
           <tr><th>화요일</th><td class="meet">저녁 7:20 평일 집회</td></tr>
-          <tr><th>토요일</th><td>오후 2:00 봉사<br><span class="meet">→ 저녁 7:00 주말 집회</span></td></tr>
-          <tr><th>일요일</th><td>오후 2:00 봉사 <span class="none">(집회 없음)</span></td></tr>
+          <tr><th>토요일</th><td><span class="svc">오후 2:00 봉사</span><br><span class="meet">→ 저녁 7:00 주말 집회</span></td></tr>
+          <tr><th>일요일</th><td><span class="svc">오후 2:00 봉사</span> <span class="none">(집회 없음)</span></td></tr>
         </table>
 
         <p class="list-title">좋은 점</p>
@@ -331,8 +333,8 @@
       <div class="option-body">
         <table class="schedule">
           <tr><th>금요일</th><td class="meet">저녁 7:20 평일 집회</td></tr>
-          <tr><th>토요일</th><td>오후 2:00 봉사</td></tr>
-          <tr><th>일요일</th><td>오후 1:00 봉사<br><span class="meet">→ 오후 4:00 주말 집회</span></td></tr>
+          <tr><th>토요일</th><td><span class="svc">오후 2:00 봉사</span></td></tr>
+          <tr><th>일요일</th><td><span class="svc">오후 1:00 봉사</span><br><span class="meet">→ 오후 4:00 주말 집회</span></td></tr>
         </table>
 
         <p class="list-title">좋은 점</p>
