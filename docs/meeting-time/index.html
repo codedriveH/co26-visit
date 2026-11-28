@@ -250,9 +250,53 @@
       font-size: 20px;
       color: var(--ink);
     }
+    /* 카카오톡 안에서 열렸을 때만 보이는 안내 띠 */
+    .kakao-bar {
+      display: none;
+      padding: 14px 16px;
+      background: var(--tint);
+      border-bottom: 1px solid var(--hairline);
+    }
+    .is-kakao .kakao-bar { display: block; }
+    .kakao-inner { max-width: 680px; margin: 0 auto; }
+    .kakao-bar p { margin: 0 0 10px; font-size: 17px; color: var(--ink); }
+    .kakao-btn {
+      display: block;
+      width: 100%;
+      min-height: 52px;
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font: inherit;
+      font-size: 19px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .kakao-btn:active { background: var(--primary-active); }
   </style>
+  <script>
+    // 카카오톡 안에서 열면 휴대폰의 기본 브라우저로 넘깁니다.
+    (function () {
+      if (!/KAKAOTALK/i.test(navigator.userAgent || '')) return;
+      document.documentElement.className += ' is-kakao';
+      window.openExternal = function () {
+        window.location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(window.location.href);
+      };
+      // 본문이 먼저 그려진 뒤에 넘깁니다. (넘기기가 안 되어도 이 화면에서 읽을 수 있게)
+      document.addEventListener('DOMContentLoaded', function () { window.openExternal(); });
+    })();
+  </script>
 </head>
 <body>
+
+  <div class="kakao-bar">
+    <div class="kakao-inner">
+      <p>휴대폰의 기본 인터넷 앱으로 여는 중입니다. 열리지 않으면 아래 버튼을 눌러 주세요. 이 화면에서 그대로 읽으셔도 됩니다.</p>
+      <button type="button" class="kakao-btn" onclick="window.openExternal &amp;&amp; window.openExternal()">인터넷 앱으로 열기</button>
+    </div>
+  </div>
 
   <header class="top">
     <div class="top-inner">
