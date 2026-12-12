@@ -51,7 +51,8 @@ function insertTestData() {
           !dinner && Math.random() < 0.3 ? 'O' : '',
           dinner ? (Math.random() < 0.6 ? '집' : '외식') : '',
           dinner ? (Math.random() < 0.5 ? 1 : 2) : '',
-          Math.random() < 0.1 ? '테스트 메모입니다' : ''
+          Math.random() < 0.1 ? '테스트 메모입니다' : '',
+          ''
         ]);
       });
     });

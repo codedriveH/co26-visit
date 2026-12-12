@@ -419,6 +419,9 @@ button:focus-visible {
   font-size: 15px;
   font-weight: 600;
 }
+/* 보조로 함께하는 분 */
+.tag-helper { background: #f6e4c6; color: #8a5a17; }
+
 .call-btn {
   flex: none;
   width: 48px;

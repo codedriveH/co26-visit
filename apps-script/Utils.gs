@@ -215,7 +215,8 @@ function loadApps_() {
       car: String(v[i][4]).trim(),
       meal: String(v[i][5]).trim(),
       teams: v[i][6] === '' ? '' : Number(v[i][6]) || '',
-      memo: String(v[i][7])
+      memo: String(v[i][7]),
+      part: String(v[i][8] == null ? '' : v[i][8]).trim()   // 구분 (보조 등)
     });
   }
   return out;

@@ -406,6 +406,7 @@
 
   function personTags(slot, p) {
     var tags = [];
+    if (p.helper) tags.push('보조');
     if (isService(slot) && p.car) tags.push('차량');
     if (isDinner(slot) && mealText(p.meal)) tags.push(mealText(p.meal));
     return tags;
@@ -430,7 +431,7 @@
     confirmed.forEach(function (p) {
       var li = el('li', 'person' + (p.name === me ? ' is-me' : ''));
       li.appendChild(el('span', 'person-name', p.name));
-      personTags(slot, p).forEach(function (t) { li.appendChild(el('span', 'tag', t)); });
+      personTags(slot, p).forEach(function (t) { li.appendChild(el('span', 'tag' + (t === '보조' ? ' tag-helper' : ''), t)); });
       if (p.phone) li.appendChild(callButton(p.name, p.phone));
       if (p.memo && p.memo !== '관리자가 추가') li.appendChild(el('span', 'person-memo', '메모: ' + p.memo));
       ul.appendChild(li);
@@ -479,7 +480,7 @@
       var main = el('div', 'ap-main');
       main.appendChild(el('span', 'person-name', a.name));
       if (a.gender) main.appendChild(el('span', 'ap-gender', a.gender));
-      personTags(slot, a).forEach(function (t) { main.appendChild(el('span', 'tag', t)); });
+      personTags(slot, a).forEach(function (t) { main.appendChild(el('span', 'tag' + (t === '보조' ? ' tag-helper' : ''), t)); });
       li.appendChild(main);
 
       var subParts = ['확정 ' + a.assigned + '회', '신청 ' + a.applied + '칸'];

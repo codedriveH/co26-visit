@@ -156,7 +156,8 @@ function buildData_(user) {
     var confirmed = [];
     list.forEach(function (a) {
       if (a.status !== ST.ASSIGN) return;
-      var c = { name: a.name, phone: phoneOf(a.name), car: a.car !== '', meal: a.meal };
+      var c = { name: a.name, phone: phoneOf(a.name), car: a.car !== '', meal: a.meal,
+        helper: a.part === PART_HELPER };
       if (isAdmin) c.memo = a.memo;
       confirmed.push(c);
     });
@@ -176,7 +177,8 @@ function buildData_(user) {
           meal: a.meal,
           memo: a.memo,
           assigned: totalAssign[a.name] || 0,
-          applied: totalApply[a.name] || 0
+          applied: totalApply[a.name] || 0,
+          helper: a.part === PART_HELPER
         };
       });
     }

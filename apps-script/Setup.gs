@@ -41,7 +41,8 @@ function setup() {
   sched.getRange(1, 10).setNote('적어 두면 자동 추천이 그 성별의 신청자만 추천합니다. 비워 두면 가리지 않습니다.');
 
   // 3. 신청 (모든 상태의 원본)
-  var apply = ensureSheet_(TAB.APPLY, HEAD.APPLY, [130, 120, 150, 70, 80, 80, 100, 260]);
+  var apply = ensureSheet_(TAB.APPLY, HEAD.APPLY, [130, 120, 150, 70, 80, 80, 100, 260, 70]);
+  apply.getRange(1, 9).setNote('"보조"라고 적으면 확정 현황에 보조로 표시됩니다.');
   apply.getRange(2, 1, rows, 2).setNumberFormat('@');
   apply.getRange(2, 3, rows, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
   apply.getRange(2, 4, rows, 1).setDataValidation(

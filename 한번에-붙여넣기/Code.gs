@@ -33,7 +33,7 @@ var TAB = {
 var HEAD = {
   ROSTER: ['이름', '전화번호해시', '성별', '연락처', '권한'],
   SCHEDULE: ['칸ID', '날짜', '요일', '항목', '팀', '시간', '장소', '필요인원', '열림여부', '추천성별'],
-  APPLY: ['칸ID', '이름', '신청시각', '상태', '차량제공', '식사방식', '대접가능팀수', '메모'],
+  APPLY: ['칸ID', '이름', '신청시각', '상태', '차량제공', '식사방식', '대접가능팀수', '메모', '구분'],
   PERSON: ['이름', '성별', '신청한 칸', '배정된 칸', '신청 수', '배정 수'],
   LOG: ['시각', '이름', '동작', '칸ID']
 };
@@ -45,6 +45,9 @@ var ROLE = { ADMIN: '관리자', VISITOR: '방문자' };
 
 // 관리자가 신청하지 않은 분을 직접 넣었을 때 신청 탭 "메모"에 남기는 표시
 var ADMIN_ADDED = '관리자가 추가';
+
+// 신청 탭 "구분" 열: 보조로 함께하는 분
+var PART_HELPER = '보조';
 
 var ITEMS = ['오전봉사', '점심식사', '오후봉사', '저녁식사'];
 
@@ -314,7 +317,8 @@ function loadApps_() {
       car: String(v[i][4]).trim(),
       meal: String(v[i][5]).trim(),
       teams: v[i][6] === '' ? '' : Number(v[i][6]) || '',
-      memo: String(v[i][7])
+      memo: String(v[i][7]),
+      part: String(v[i][8] == null ? '' : v[i][8]).trim()   // 구분 (보조 등)
     });
   }
   return out;
@@ -453,7 +457,8 @@ function setup() {
   sched.getRange(1, 10).setNote('적어 두면 자동 추천이 그 성별의 신청자만 추천합니다. 비워 두면 가리지 않습니다.');
 
   // 3. 신청 (모든 상태의 원본)
-  var apply = ensureSheet_(TAB.APPLY, HEAD.APPLY, [130, 120, 150, 70, 80, 80, 100, 260]);
+  var apply = ensureSheet_(TAB.APPLY, HEAD.APPLY, [130, 120, 150, 70, 80, 80, 100, 260, 70]);
+  apply.getRange(1, 9).setNote('"보조"라고 적으면 확정 현황에 보조로 표시됩니다.');
   apply.getRange(2, 1, rows, 2).setNumberFormat('@');
   apply.getRange(2, 3, rows, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
   apply.getRange(2, 4, rows, 1).setDataValidation(
@@ -701,7 +706,8 @@ function buildData_(user) {
     var confirmed = [];
     list.forEach(function (a) {
       if (a.status !== ST.ASSIGN) return;
-      var c = { name: a.name, phone: phoneOf(a.name), car: a.car !== '', meal: a.meal };
+      var c = { name: a.name, phone: phoneOf(a.name), car: a.car !== '', meal: a.meal,
+        helper: a.part === PART_HELPER };
       if (isAdmin) c.memo = a.memo;
       confirmed.push(c);
     });
@@ -721,7 +727,8 @@ function buildData_(user) {
           meal: a.meal,
           memo: a.memo,
           assigned: totalAssign[a.name] || 0,
-          applied: totalApply[a.name] || 0
+          applied: totalApply[a.name] || 0,
+          helper: a.part === PART_HELPER
         };
       });
     }
@@ -1601,7 +1608,8 @@ function insertTestData() {
           !dinner && Math.random() < 0.3 ? 'O' : '',
           dinner ? (Math.random() < 0.6 ? '집' : '외식') : '',
           dinner ? (Math.random() < 0.5 ? 1 : 2) : '',
-          Math.random() < 0.1 ? '테스트 메모입니다' : ''
+          Math.random() < 0.1 ? '테스트 메모입니다' : '',
+          ''
         ]);
       });
     });
