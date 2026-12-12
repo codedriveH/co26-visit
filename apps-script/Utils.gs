@@ -216,7 +216,8 @@ function loadApps_() {
       meal: String(v[i][5]).trim(),
       teams: v[i][6] === '' ? '' : Number(v[i][6]) || '',
       memo: String(v[i][7]),
-      part: String(v[i][8] == null ? '' : v[i][8]).trim()   // 구분 (보조 등)
+      part: String(v[i][8] == null ? '' : v[i][8]).trim(),  // 구분 (보조 등)
+      order: Number(v[i][9]) || 0                           // 순서 (확정 현황에 보이는 차례)
     });
   }
   return out;

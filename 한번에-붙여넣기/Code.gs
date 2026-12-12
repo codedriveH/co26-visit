@@ -33,7 +33,7 @@ var TAB = {
 var HEAD = {
   ROSTER: ['이름', '전화번호해시', '성별', '연락처', '권한'],
   SCHEDULE: ['칸ID', '날짜', '요일', '항목', '팀', '시간', '장소', '필요인원', '열림여부', '추천성별'],
-  APPLY: ['칸ID', '이름', '신청시각', '상태', '차량제공', '식사방식', '대접가능팀수', '메모', '구분'],
+  APPLY: ['칸ID', '이름', '신청시각', '상태', '차량제공', '식사방식', '대접가능팀수', '메모', '구분', '순서'],
   PERSON: ['이름', '성별', '신청한 칸', '배정된 칸', '신청 수', '배정 수'],
   LOG: ['시각', '이름', '동작', '칸ID']
 };
@@ -318,7 +318,8 @@ function loadApps_() {
       meal: String(v[i][5]).trim(),
       teams: v[i][6] === '' ? '' : Number(v[i][6]) || '',
       memo: String(v[i][7]),
-      part: String(v[i][8] == null ? '' : v[i][8]).trim()   // 구분 (보조 등)
+      part: String(v[i][8] == null ? '' : v[i][8]).trim(),  // 구분 (보조 등)
+      order: Number(v[i][9]) || 0                           // 순서 (확정 현황에 보이는 차례)
     });
   }
   return out;
@@ -457,7 +458,8 @@ function setup() {
   sched.getRange(1, 10).setNote('적어 두면 자동 추천이 그 성별의 신청자만 추천합니다. 비워 두면 가리지 않습니다.');
 
   // 3. 신청 (모든 상태의 원본)
-  var apply = ensureSheet_(TAB.APPLY, HEAD.APPLY, [130, 120, 150, 70, 80, 80, 100, 260, 70]);
+  var apply = ensureSheet_(TAB.APPLY, HEAD.APPLY, [130, 120, 150, 70, 80, 80, 100, 260, 70, 60]);
+  apply.getRange(1, 10).setNote('확정 현황에 보이는 차례입니다. 숫자가 작을수록 위에 나옵니다. 보조는 언제나 맨 아래입니다.');
   apply.getRange(1, 9).setNote('"보조"라고 적으면 확정 현황에 보조로 표시됩니다.');
   apply.getRange(2, 1, rows, 2).setNumberFormat('@');
   apply.getRange(2, 3, rows, 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
@@ -704,8 +706,18 @@ function buildData_(user) {
       return (x.time instanceof Date ? x.time.getTime() : 0) - (y.time instanceof Date ? y.time.getTime() : 0);
     });
     var confirmed = [];
-    list.forEach(function (a) {
-      if (a.status !== ST.ASSIGN) return;
+    // 확정 현황의 차례: 보조는 맨 아래, 그 밖에는 신청 탭 "순서" 열 → 신청 시각 순
+    var ordered = list.filter(function (a) { return a.status === ST.ASSIGN; })
+      .map(function (a, i) { return { a: a, i: i }; })
+      .sort(function (x, y) {
+        var hx = x.a.part === PART_HELPER ? 1 : 0, hy = y.a.part === PART_HELPER ? 1 : 0;
+        if (hx !== hy) return hx - hy;
+        var ox = x.a.order || 9999, oy = y.a.order || 9999;
+        if (ox !== oy) return ox - oy;
+        return x.i - y.i;
+      })
+      .map(function (o) { return o.a; });
+    ordered.forEach(function (a) {
       var c = { name: a.name, phone: phoneOf(a.name), car: a.car !== '', meal: a.meal,
         helper: a.part === PART_HELPER };
       if (isAdmin) c.memo = a.memo;
@@ -1609,6 +1621,7 @@ function insertTestData() {
           dinner ? (Math.random() < 0.6 ? '집' : '외식') : '',
           dinner ? (Math.random() < 0.5 ? 1 : 2) : '',
           Math.random() < 0.1 ? '테스트 메모입니다' : '',
+          '',
           ''
         ]);
       });

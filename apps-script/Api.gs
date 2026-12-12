@@ -154,8 +154,18 @@ function buildData_(user) {
       return (x.time instanceof Date ? x.time.getTime() : 0) - (y.time instanceof Date ? y.time.getTime() : 0);
     });
     var confirmed = [];
-    list.forEach(function (a) {
-      if (a.status !== ST.ASSIGN) return;
+    // 확정 현황의 차례: 보조는 맨 아래, 그 밖에는 신청 탭 "순서" 열 → 신청 시각 순
+    var ordered = list.filter(function (a) { return a.status === ST.ASSIGN; })
+      .map(function (a, i) { return { a: a, i: i }; })
+      .sort(function (x, y) {
+        var hx = x.a.part === PART_HELPER ? 1 : 0, hy = y.a.part === PART_HELPER ? 1 : 0;
+        if (hx !== hy) return hx - hy;
+        var ox = x.a.order || 9999, oy = y.a.order || 9999;
+        if (ox !== oy) return ox - oy;
+        return x.i - y.i;
+      })
+      .map(function (o) { return o.a; });
+    ordered.forEach(function (a) {
       var c = { name: a.name, phone: phoneOf(a.name), car: a.car !== '', meal: a.meal,
         helper: a.part === PART_HELPER };
       if (isAdmin) c.memo = a.memo;
