@@ -432,7 +432,7 @@
       li.appendChild(el('span', 'person-name', p.name));
       personTags(slot, p).forEach(function (t) { li.appendChild(el('span', 'tag', t)); });
       if (p.phone) li.appendChild(callButton(p.name, p.phone));
-      if (p.memo) li.appendChild(el('span', 'person-memo', '메모: ' + p.memo));
+      if (p.memo && p.memo !== '관리자가 추가') li.appendChild(el('span', 'person-memo', '메모: ' + p.memo));
       ul.appendChild(li);
     });
     box.appendChild(ul);
@@ -467,6 +467,7 @@
 
     if (!applicants.length) {
       box.appendChild(el('p', 'people-empty', '신청하신 분이 없습니다.'));
+      box.appendChild(addButton(slot, full));
       return box;
     }
 
@@ -483,8 +484,9 @@
 
       var subParts = ['확정 ' + a.assigned + '회', '신청 ' + a.applied + '칸'];
       if (a.status === '대기') subParts.push('대기');
+      if (a.memo === '관리자가 추가') subParts.push('직접 추가');
       li.appendChild(el('div', 'ap-sub', subParts.join(' · ')));
-      if (a.memo) li.appendChild(el('div', 'person-memo', '메모: ' + a.memo));
+      if (a.memo && a.memo !== '관리자가 추가') li.appendChild(el('div', 'person-memo', '메모: ' + a.memo));
 
       var side = el('div', 'ap-side');
       var btn = el('button', 'assign-btn');
@@ -510,12 +512,88 @@
       ul.appendChild(li);
     });
     box.appendChild(ul);
+    box.appendChild(addButton(slot, full));
     return box;
   }
 
-  function doAssign(slotId, name, on) {
+  /** "신청하지 않은 분 추가" 버튼 (구두로 요청한 분 등) */
+  function addButton(slot, full) {
+    var b = el('button', 'add-btn', full ? '필요 인원이 모두 찼습니다' : '＋ 신청하지 않은 분 추가');
+    b.type = 'button';
+    if (full) b.disabled = true;
+    b.setAttribute('data-add', slot.id);
+    return b;
+  }
+
+  /** 명단에서 사람을 골라 바로 확정하는 창 */
+  function openAddPanel(slot) {
+    var data = state.data;
+    var taken = {};
+    (slot.applicants || []).forEach(function (a) { taken[a.name] = true; });
+    var people = (data.people || []).filter(function (p) { return !taken[p.name]; });
+    var picked = { name: '', car: false, meal: '외식' };
+
+    sheetState = { add: slot.id };
+    openPanel('신청하지 않은 분 추가', slotTitle(slot) + (slot.time ? ' · ' + timeText(slot.time) : ''));
+    var body = $('sheetBody');
+
+    var searchWrap = el('label', 'field');
+    searchWrap.appendChild(el('span', 'field-label', '이름 찾기'));
+    var search = document.createElement('input');
+    search.type = 'search';
+    search.placeholder = '이름 일부를 입력하세요';
+    searchWrap.appendChild(search);
+    body.appendChild(searchWrap);
+
+    var list = el('div', 'pick-list');
+    var buttons = [];
+    if (!people.length) list.appendChild(el('p', 'people-empty', '추가할 수 있는 분이 없습니다.'));
+    people.forEach(function (p) {
+      var b = el('button', 'pick-btn');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', 'false');
+      b.appendChild(el('span', 'pick-name', p.name));
+      if (p.gender) b.appendChild(el('span', 'ap-gender', p.gender));
+      b.addEventListener('click', function () {
+        buttons.forEach(function (x) { x.btn.setAttribute('aria-pressed', 'false'); });
+        b.setAttribute('aria-pressed', 'true');
+        picked.name = p.name;
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = p.name + ' 님 확정하기';
+      });
+      buttons.push({ btn: b, key: p.name.replace(/\s+/g, '') });
+      list.appendChild(b);
+    });
+    body.appendChild(list);
+
+    search.addEventListener('input', function () {
+      var q = search.value.replace(/\s+/g, '');
+      buttons.forEach(function (x) { x.btn.hidden = q !== '' && x.key.indexOf(q) < 0; });
+    });
+
+    if (isService(slot)) {
+      body.appendChild(choiceGroup('차량을 제공하시나요?',
+        [{ text: '예', value: true }, { text: '아니요', value: false }],
+        picked.car, function (v) { picked.car = v; }));
+    }
+    if (isDinner(slot)) {
+      body.appendChild(choiceGroup('식사는 어디에서 하시나요?',
+        [{ text: '외식', value: '외식' }, { text: '집에서', value: '집' }],
+        picked.meal, function (v) { picked.meal = v; }));
+    }
+
+    var confirmBtn = addAction('이름을 먼저 골라 주세요', 'btn-primary', function () {
+      if (!picked.name) return;
+      closeSheet();
+      doAssign(slot.id, picked.name, true, { car: picked.car, meal: picked.meal });
+    });
+    confirmBtn.disabled = true;
+    addAction('닫기', 'btn-plain', closeSheet);
+  }
+
+  function doAssign(slotId, name, on, extra) {
     showLoading(on ? '확정하는 중입니다' : '확정을 푸는 중입니다');
-    api('setAssign', { slotId: slotId, name: name, on: on }).then(function (res) {
+    api('setAssign', { slotId: slotId, name: name, on: on, extra: extra || {} }).then(function (res) {
       setData(res);
       hideLoading();
       render();
@@ -922,6 +1000,12 @@
     if (group) {
       var slot = findSlot(group.getAttribute('data-group'));
       if (slot) openGroupSms(slot);
+      return;
+    }
+    var add = closestWith(ev.target, 'data-add', ev.currentTarget);
+    if (add && !add.disabled) {
+      var s = findSlot(add.getAttribute('data-add'));
+      if (s) openAddPanel(s);
       return;
     }
     var assign = closestWith(ev.target, 'data-assign', ev.currentTarget);

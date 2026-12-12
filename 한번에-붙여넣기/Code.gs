@@ -43,6 +43,9 @@ var ST = { APPLY: '신청', ASSIGN: '배정', WAIT: '대기', CANCEL: '취소' }
 // 명단 탭 "권한" 열의 값
 var ROLE = { ADMIN: '관리자', VISITOR: '방문자' };
 
+// 관리자가 신청하지 않은 분을 직접 넣었을 때 신청 탭 "메모"에 남기는 표시
+var ADMIN_ADDED = '관리자가 추가';
+
 var ITEMS = ['오전봉사', '점심식사', '오후봉사', '저녁식사'];
 
 // 신청현황 / 추천결과 탭의 열 위치 (1부터 시작)
@@ -733,6 +736,8 @@ function buildData_(user) {
     isVisitor: isVisitor,
     slots: outSlots,
     mine: mine,
+    people: isAdmin ? user.roster.filter(function (p) { return p.role !== ROLE.VISITOR; })
+      .map(function (p) { return { name: p.name, gender: p.gender }; }) : undefined,
     deadlineText: cfg.deadline ? deadlineText_(cfg.deadline) : '',
     closed: cfg.closed,
     published: cfg.published
@@ -885,6 +890,10 @@ function apiUpdateExtra_(req) {
  * 관리자가 앱에서 신청자를 확정하거나 확정을 풉니다.
  * 시트의 배정 체크박스와 같은 일을 하며, 신청 탭의 "상태" 열을 바꿉니다.
  * 필요 인원이 찬 칸에는 더 확정하지 않습니다.
+ *
+ * 신청하지 않은 분(구두로 요청한 분 등)도 확정할 수 있습니다.
+ * 이때는 신청 탭에 "배정" 상태로 새 줄을 만들고 메모에 "관리자가 추가"를 남깁니다.
+ * 그렇게 넣은 분의 확정을 풀면 신청 목록에서도 빠집니다(취소).
  */
 function apiSetAssign_(req) {
   var user = authUser_(req.token);
@@ -894,31 +903,58 @@ function apiSetAssign_(req) {
   var slotId = String(req.slotId || '');
   var target = String(req.name || '');
   var on = req.on === true;
+  var extra = req.extra || {};
 
   var slot = null;
   loadSlots_().forEach(function (s) { if (s.id === slotId) slot = s; });
   if (!slot) throw apiError_('NOT_FOUND', '없는 칸입니다. 화면을 새로 고쳐 주세요.');
 
   withLock_(function () {
+    var sh = sheet_(TAB.APPLY);
     var apps = loadApps_();
     var app = findApp_(apps, slotId, target);
-    if (!app || app.status === ST.CANCEL) {
-      throw apiError_('NOT_APPLIED', target + ' 님은 이 칸을 신청하지 않으셨습니다. 화면을 새로 고쳐 주세요.');
-    }
-    if (on) {
-      if (app.status === ST.ASSIGN) return;
-      var assigned = 0;
-      apps.forEach(function (a) { if (a.slotId === slotId && a.status === ST.ASSIGN) assigned++; });
-      if (slot.need > 0 && assigned >= slot.need) {
-        throw apiError_('FULL', '필요 인원(' + slot.need + '명)이 모두 찼습니다. 다른 분의 확정을 먼저 풀어 주세요.');
-      }
-      sheet_(TAB.APPLY).getRange(app.row, 4).setValue(ST.ASSIGN);
-      log_(target, '확정(앱:' + user.name + ')', slotId);
-    } else {
-      if (app.status !== ST.ASSIGN) return;
-      sheet_(TAB.APPLY).getRange(app.row, 4).setValue(ST.APPLY);
+    var applied = app && app.status !== ST.CANCEL;
+
+    if (!on) {
+      if (!applied || app.status !== ST.ASSIGN) return;
+      // 관리자가 직접 넣은 분은 목록에서 빼고, 스스로 신청한 분은 "신청"으로 되돌립니다.
+      var next = String(app.memo).trim() === ADMIN_ADDED ? ST.CANCEL : ST.APPLY;
+      sh.getRange(app.row, 4).setValue(next);
       log_(target, '확정해제(앱:' + user.name + ')', slotId);
+      return;
     }
+
+    if (applied && app.status === ST.ASSIGN) return;
+
+    // 신청하지 않은 분이면 명단에 있는지부터 확인합니다.
+    var person = null;
+    if (!applied) {
+      user.roster.forEach(function (p) { if (p.name === target) person = p; });
+      if (!person) throw apiError_('NOT_FOUND', target + ' 님은 명단에 없습니다.');
+      if (person.role === ROLE.VISITOR) throw apiError_('FORBIDDEN', '방문하시는 분은 넣을 수 없습니다.');
+    }
+
+    var assigned = 0;
+    apps.forEach(function (a) { if (a.slotId === slotId && a.status === ST.ASSIGN) assigned++; });
+    if (slot.need > 0 && assigned >= slot.need) {
+      throw apiError_('FULL', '필요 인원(' + slot.need + '명)이 모두 찼습니다. 다른 분의 확정을 먼저 풀어 주세요.');
+    }
+
+    if (applied) {
+      sh.getRange(app.row, 4).setValue(ST.ASSIGN);
+      log_(target, '확정(앱:' + user.name + ')', slotId);
+      return;
+    }
+
+    // 신청하지 않은 분을 직접 넣습니다.
+    var ex = cleanExtra_({ car: extra.car === true, meal: extra.meal, teams: 2 }, slot);
+    var rowValues = [new Date(), ST.ASSIGN, ex.car, ex.meal, ex.teams, ADMIN_ADDED];
+    if (app) {
+      sh.getRange(app.row, 3, 1, 6).setValues([rowValues]);   // 예전에 취소했던 줄을 다시 씁니다.
+    } else {
+      sh.appendRow([slotId, target].concat(rowValues));
+    }
+    log_(target, '확정·직접추가(앱:' + user.name + ')', slotId);
   });
 
   // 바뀐 내용을 반영한 전체 자료를 돌려줍니다.

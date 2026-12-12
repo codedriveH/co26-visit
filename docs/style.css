@@ -484,6 +484,51 @@ button:focus-visible {
 .assign-btn.is-full { border-color: var(--hairline); background: var(--surface-soft); color: var(--muted); }
 .applicant.is-on .person-name { color: var(--success); }
 
+.add-btn {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  border: 2px dashed var(--line-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--primary-active);
+  font-size: 17px;
+  font-weight: 700;
+}
+.add-btn:active { background: var(--surface-soft); }
+.add-btn:disabled { color: var(--muted); border-color: var(--hairline); }
+
+.field input[type="search"] { font-size: 19px; }
+.pick-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  max-height: 38vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  margin-bottom: 16px;
+  padding: 2px;
+}
+.pick-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--canvas);
+  text-align: left;
+}
+.pick-btn[hidden] { display: none; }
+.pick-name { flex: 1; min-width: 0; font-size: 19px; font-weight: 600; color: var(--ink); }
+.pick-btn .ap-gender { flex: none; white-space: nowrap; }
+.pick-btn[aria-pressed="true"] { border-color: var(--surface-dark); background: var(--surface-dark); }
+.pick-btn[aria-pressed="true"] .pick-name,
+.pick-btn[aria-pressed="true"] .ap-gender { color: var(--on-dark); }
+.btn:disabled { opacity: 0.55; }
+
 .sms-list { margin: 0 0 8px; padding: 0; list-style: none; }
 .sms-list li { padding: 6px 0; border-bottom: 1px solid var(--hairline); color: var(--ink); }
 .sms-help { margin-bottom: 14px; font-size: 16px; color: var(--muted); }
