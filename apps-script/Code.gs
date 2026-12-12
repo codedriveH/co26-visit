@@ -5,7 +5,7 @@
  *   Code.gs       상수, 시트 메뉴
  *   Utils.gs      해시, 토큰, 잠금, 로그, 시트 읽기
  *   Setup.gs      초기 설정, 전화번호 해시 변환
- *   Api.gs        웹앱 API (login / getData / toggle / updateExtra)
+ *   Api.gs        웹앱 API (login / getData / toggle / updateExtra / setAssign)
  *   Status.gs     신청현황, 전도인별 탭 그리기와 자동 갱신
  *   Sync.gs       배정 체크박스 동기화, 대기 표시
  *   Recommend.gs  자동 추천 배정
@@ -26,7 +26,7 @@ var TAB = {
 };
 
 var HEAD = {
-  ROSTER: ['이름', '전화번호해시', '성별'],
+  ROSTER: ['이름', '전화번호해시', '성별', '연락처', '권한'],
   SCHEDULE: ['칸ID', '날짜', '요일', '항목', '팀', '시간', '장소', '필요인원', '열림여부', '추천성별'],
   APPLY: ['칸ID', '이름', '신청시각', '상태', '차량제공', '식사방식', '대접가능팀수', '메모'],
   PERSON: ['이름', '성별', '신청한 칸', '배정된 칸', '신청 수', '배정 수'],
@@ -34,6 +34,9 @@ var HEAD = {
 };
 
 var ST = { APPLY: '신청', ASSIGN: '배정', WAIT: '대기', CANCEL: '취소' };
+
+// 명단 탭 "권한" 열의 값
+var ROLE = { ADMIN: '관리자', VISITOR: '방문자' };
 
 var ITEMS = ['오전봉사', '점심식사', '오후봉사', '저녁식사'];
 

@@ -4,8 +4,9 @@
  * 가짜 이름에는 "(테스트)"가, 가짜 칸ID에는 "TEST-"가 붙습니다.
  * 지울 때는 이 표시가 있는 행만 지우므로 실제 자료는 건드리지 않습니다.
  *
- * 테스트 로그인: 이름 "김하늘(테스트)", 전화번호 010-0000-0001
+ * 테스트 로그인: 이름 "김하늘(테스트)", 전화번호 010-0000-0001  ← 관리자
  *               (두 번째 사람은 010-0000-0002, 이런 식으로 이어집니다)
+ *               방문자: 이름 "방문자(테스트)", 전화번호 010-0000-0099
  */
 
 var TEST_MARK = '(테스트)';
@@ -23,9 +24,10 @@ function insertTestData() {
     ];
     var roster = people.map(function (p, i) {
       var phone = '0100000' + ('0000' + (i + 1)).slice(-4);
-      return [p[0] + TEST_MARK, hashPhone_(phone), p[1]];
+      return [p[0] + TEST_MARK, hashPhone_(phone), p[1], formatPhone_(phone), i === 0 ? ROLE.ADMIN : ''];
     });
-    appendRows_(sheet_(TAB.ROSTER), roster);
+    var visitor = ['방문자' + TEST_MARK, hashPhone_('01000000099'), '형제', '010-0000-0099', ROLE.VISITOR];
+    appendRows_(sheet_(TAB.ROSTER), roster.concat([visitor]));
 
     var days = [['2026-12-29', '1229'], ['2026-12-30', '1230'], ['2026-12-31', '1231'], ['2027-01-01', '0101']];
     var slots = [];

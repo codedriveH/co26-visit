@@ -73,6 +73,15 @@ h1, h2, h3, p { margin: 0; }
   font-weight: 600;
 }
 .btn-big { min-height: 60px; font-size: 21px; }
+a.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+}
+.btn-call { background: var(--success); color: #fff; }
+.btn-call:active { background: #24603a; }
 .btn-primary { background: var(--primary); color: #fff; }
 .btn-primary:active { background: var(--primary-active); }
 .btn-danger { background: var(--canvas); color: var(--error); border-color: var(--error); }
@@ -335,6 +344,149 @@ button:focus-visible {
 
 .empty { padding: 28px 8px; text-align: center; color: var(--muted); }
 .foot-help { margin-top: 20px; text-align: center; color: var(--muted); font-size: 17px; }
+
+/* ---------- 탭 ---------- */
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  max-width: 640px;
+  margin: 12px auto 0;
+}
+.tab {
+  flex: 1;
+  min-height: 48px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface-dark-elevated);
+  color: var(--on-dark-soft);
+  font-size: 17px;
+  font-weight: 600;
+}
+.tab[aria-selected="true"] { background: var(--canvas); color: var(--ink); }
+.tab[hidden] { display: none; }
+
+.view-lead {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--hairline);
+  font-size: 17px;
+}
+
+/* ---------- 확정 현황 / 확정 관리의 칸 ---------- */
+
+.bslots { display: grid; gap: 10px; }
+.bslot {
+  padding: 12px 12px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--canvas);
+}
+.bslot.is-mine { border: 2px solid var(--primary); }
+.bslot-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.bslot-info { font-size: 17px; color: var(--muted); }
+.bslot-count {
+  margin-left: auto;
+  padding: 1px 10px;
+  border-radius: 9999px;
+  background: var(--surface-card);
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.bslot-count.is-full { background: var(--success-soft); color: var(--success); }
+
+.people, .applicants { margin: 8px 0 0; padding: 0; list-style: none; }
+.person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--hairline);
+}
+.person-name { font-size: 20px; font-weight: 700; color: var(--ink); }
+.person.is-me .person-name::after { content: " (나)"; color: var(--primary-active); font-size: 16px; }
+.tag {
+  padding: 0 9px;
+  border-radius: 9999px;
+  background: var(--surface-card);
+  color: var(--body);
+  font-size: 15px;
+  font-weight: 600;
+}
+.call-btn {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  margin-left: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 9999px;
+  background: #fff;
+  font-size: 22px;
+  line-height: 1;
+}
+.call-btn:active { background: var(--surface-soft); }
+.person-memo { flex-basis: 100%; font-size: 16px; color: var(--muted); }
+.people-empty { margin-top: 8px; color: var(--muted); font-size: 17px; }
+
+.group-sms {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  border: 1px solid var(--surface-dark);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+.group-sms:active { background: var(--surface-soft); }
+
+.applicant {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--hairline);
+}
+.applicant > .ap-main,
+.applicant > .ap-sub,
+.applicant > .person-memo { grid-column: 1; }
+.ap-side {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ap-side .call-btn { margin-left: 0; }
+.ap-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ap-gender { font-size: 16px; color: var(--muted); }
+.ap-sub { font-size: 16px; color: var(--muted); }
+.assign-btn {
+  min-width: 96px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 2px solid var(--primary);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--primary-active);
+  font-size: 17px;
+  font-weight: 700;
+}
+.assign-btn.is-on { border-color: var(--success); background: var(--success); color: #fff; }
+.assign-btn.is-full { border-color: var(--hairline); background: var(--surface-soft); color: var(--muted); }
+.applicant.is-on .person-name { color: var(--success); }
+
+.sms-list { margin: 0 0 8px; padding: 0; list-style: none; }
+.sms-list li { padding: 6px 0; border-bottom: 1px solid var(--hairline); color: var(--ink); }
+.sms-help { margin-bottom: 14px; font-size: 16px; color: var(--muted); }
 
 /* ---------- 내 배정 ---------- */
 

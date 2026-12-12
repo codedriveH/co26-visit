@@ -11,7 +11,8 @@
     token: '',
     data: null,      // 서버에서 받은 자료
     pending: {},     // 서버 응답을 기다리는 칸
-    loadedAt: 0
+    loadedAt: 0,
+    tab: 'board'     // board(확정 현황) / apply(신청하기) / admin(확정 관리)
   };
 
   function $(id) { return document.getElementById(id); }
@@ -101,6 +102,7 @@
   function showLogin(message) {
     state.token = '';
     state.data = null;
+    state.tab = 'board';
     saveToken('');
     closeSheet();
     showView('login');
@@ -133,6 +135,7 @@
     showLoading('확인하는 중입니다');
     api('login', { name: name, phone: phone }).then(function (res) {
       state.token = res.token;
+      state.tab = 'board';
       saveToken(res.token);
       $('phoneInput').value = '';
       return loadData(true);
@@ -149,11 +152,19 @@
 
   /* ---------- 자료 불러오기 ---------- */
 
+  function setData(res) {
+    state.data = res;
+    state.loadedAt = Date.now();
+    // 예전 서버와도 동작하도록 빠진 값은 빈 값으로 채웁니다.
+    (res.slots || []).forEach(function (s) {
+      if (!s.confirmed) s.confirmed = [];
+    });
+  }
+
   function loadData(withOverlay) {
     if (withOverlay) showLoading('불러오는 중입니다');
     return api('getData', {}).then(function (res) {
-      state.data = res;
-      state.loadedAt = Date.now();
+      setData(res);
       hideLoading();
       showView('main');
       render();
@@ -176,21 +187,23 @@
     $('userName').textContent = '';
     $('myCount').textContent = '';
     $('deadline').textContent = '';
-    $('resultBox').hidden = true;
-    $('legend').hidden = true;
-    $('days').textContent = '';
+    $('tabs').hidden = true;
+    $('boardView').hidden = true;
+    $('applyView').hidden = true;
+    $('adminView').hidden = true;
     var notice = $('notice');
     notice.hidden = false;
     notice.textContent = message + ' 위의 "새로 고침"을 눌러 주세요.';
   }
 
-  /* ---------- 신청 화면 그리기 ---------- */
+  /* ---------- 공통 도구 ---------- */
 
   function isReadOnly() {
     return !!(state.data && (state.data.closed || state.data.published));
   }
   function isService(slot) { return slot.item.indexOf('봉사') >= 0; }
   function isDinner(slot) { return slot.item.indexOf('식사') >= 0; }
+  function canGroupSms() { return !!(state.data && (state.data.isAdmin || state.data.isVisitor)); }
 
   function dateText(slot) {
     var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(slot.date);
@@ -223,18 +236,303 @@
     return parts.join(' · ');
   }
 
-  function extraText(slot, mine) {
-    var parts = [];
-    if (isService(slot) && mine.car) parts.push('차량 제공');
-    if (isDinner(slot)) {
-      if (mine.meal) parts.push(mine.meal === '집' ? '집에서' : '외식');
-    }
-    return parts.join(' · ');
+  function mealText(meal) {
+    if (meal === '집') return '집에서';
+    if (meal === '외식') return '외식';
+    return '';
   }
+
+  function digits(phone) { return String(phone || '').replace(/\D/g, ''); }
+
+  /**
+   * 일정을 날짜 → 항목 → 시간 순서로 묶습니다.
+   * 서버가 보낸 순서(시간, 일정 탭 순서)를 그대로 지킵니다.
+   */
+  function groupSlots(slots) {
+    var byDate = {}, dateKeys = [];
+    slots.forEach(function (slot) {
+      if (!byDate[slot.date]) { byDate[slot.date] = []; dateKeys.push(slot.date); }
+      byDate[slot.date].push(slot);
+    });
+    dateKeys.sort();
+    return dateKeys.map(function (date) {
+      var list = byDate[date];
+      var items = [];
+      list.forEach(function (slot) { if (items.indexOf(slot.item) < 0) items.push(slot.item); });
+      items.sort(function (a, b) {
+        var ia = ITEM_ORDER.indexOf(a), ib = ITEM_ORDER.indexOf(b);
+        return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib);
+      });
+      return {
+        label: dateText(list[0]),
+        items: items.map(function (item) {
+          var times = [], byTime = {};
+          list.filter(function (s) { return s.item === item; }).forEach(function (s) {
+            if (!byTime[s.time]) { byTime[s.time] = []; times.push(s.time); }
+            byTime[s.time].push(s);
+          });
+          return {
+            item: item,
+            times: times.map(function (t) { return { time: t, slots: byTime[t] }; })
+          };
+        })
+      };
+    });
+  }
+
+  /**
+   * 날짜 카드 → 항목 → (시간 제목) 순서로 화면 뼈대를 그리고,
+   * 칸 하나하나는 drawGroup(group, showTime)이 그립니다.
+   */
+  function drawDays(container, slots, drawGroup) {
+    container.textContent = '';
+    if (!slots.length) {
+      container.appendChild(el('p', 'empty', '아직 일정이 올라오지 않았습니다.'));
+      return;
+    }
+    groupSlots(slots).forEach(function (day, dayIndex) {
+      // 날짜마다 다른 색으로 구분합니다. (6가지 색을 차례로 씁니다)
+      var card = el('section', 'day day-c' + (dayIndex % 6));
+      card.appendChild(el('h2', 'day-title', day.label));
+      day.items.forEach(function (it) {
+        var block = el('div', 'item');
+        block.appendChild(el('h3', 'item-title', ITEM_NAME[it.item] || it.item));
+        var showTime = it.times.length > 1;
+        it.times.forEach(function (t) {
+          if (showTime && t.time) block.appendChild(el('div', 'time-title', timeText(t.time)));
+          block.appendChild(drawGroup(t.slots, showTime));
+        });
+        card.appendChild(block);
+      });
+      container.appendChild(card);
+    });
+  }
+
+  /* ---------- 화면 전체 ---------- */
+
+  function availableTabs() {
+    var d = state.data;
+    if (!d) return [];
+    // 서버 스크립트가 아직 예전 버전이면(권한 정보가 없음) 예전처럼 신청 화면만 보여 줍니다.
+    if (!('role' in d)) return ['apply'];
+    if (d.isVisitor) return ['board'];
+    var tabs = ['board', 'apply'];
+    if (d.isAdmin) tabs.push('admin');
+    return tabs;
+  }
+
+  function render() {
+    var data = state.data;
+    if (!data) return;
+    $('notice').hidden = true;
+
+    var tabs = availableTabs();
+    if (tabs.indexOf(state.tab) < 0) state.tab = tabs[0];
+
+    renderTop(data);
+
+    var nav = $('tabs');
+    nav.hidden = tabs.length < 2;
+    Array.prototype.forEach.call(nav.querySelectorAll('.tab'), function (b) {
+      var name = b.getAttribute('data-tab');
+      b.hidden = tabs.indexOf(name) < 0;
+      b.setAttribute('aria-selected', String(name === state.tab));
+    });
+
+    $('boardView').hidden = state.tab !== 'board';
+    $('applyView').hidden = state.tab !== 'apply';
+    $('adminView').hidden = state.tab !== 'admin';
+
+    if (state.tab === 'board') renderBoard(data);
+    if (state.tab === 'apply') renderApply(data);
+    if (state.tab === 'admin') renderAdmin(data);
+  }
+
+  function renderTop(data) {
+    var mineCount = 0, id;
+    for (id in data.mine) {
+      if (Object.prototype.hasOwnProperty.call(data.mine, id)) mineCount++;
+    }
+    $('userName').textContent = data.name + ' 님' + (data.isAdmin ? ' · 관리자' : '');
+    $('myCount').textContent = data.isVisitor ? '순회 방문 일정' : '내 신청 ' + mineCount + '건';
+    var dl = $('deadline');
+    if (data.isVisitor) dl.textContent = '';
+    else if (data.closed) dl.textContent = '신청이 마감되었습니다';
+    else if (data.deadlineText) dl.textContent = '신청 마감: ' + data.deadlineText;
+    else dl.textContent = '';
+    dl.className = 'topbar-deadline' + (data.closed ? ' is-closed' : '');
+  }
+
+  function switchTab(name) {
+    if (availableTabs().indexOf(name) < 0 || name === state.tab) return;
+    state.tab = name;
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- 확정 현황 ---------- */
+
+  function renderBoard(data) {
+    $('boardLead').textContent = '확정된 분의 이름이 바로 보입니다. 📞을 누르면 전화하거나 문자를 보낼 수 있습니다.';
+    drawDays($('board'), data.slots, function (group, showTime) {
+      var wrap = el('div', 'bslots');
+      group.forEach(function (slot) { wrap.appendChild(renderBoardSlot(slot, showTime)); });
+      return wrap;
+    });
+  }
+
+  function slotHead(slot, hideTime, countText, full) {
+    var head = el('div', 'bslot-head');
+    if (teamText(slot)) head.appendChild(el('span', 'slot-team', teamText(slot)));
+    var sub = hideTime ? slot.place : slotSub(slot);
+    if (sub) head.appendChild(el('span', 'bslot-info', sub));
+    if (countText) head.appendChild(el('span', 'bslot-count' + (full ? ' is-full' : ''), countText));
+    return head;
+  }
+
+  function countText(slot, n) {
+    return slot.need > 0 ? '확정 ' + n + '/' + slot.need + '명' : '확정 ' + n + '명';
+  }
+
+  function callButton(name, phone) {
+    var b = el('button', 'call-btn', '📞');
+    b.type = 'button';
+    b.setAttribute('aria-label', name + ' 님께 전화 또는 문자');
+    b.setAttribute('data-call', '1');
+    b.setAttribute('data-name', name);
+    b.setAttribute('data-phone', phone);
+    return b;
+  }
+
+  function personTags(slot, p) {
+    var tags = [];
+    if (isService(slot) && p.car) tags.push('차량');
+    if (isDinner(slot) && mealText(p.meal)) tags.push(mealText(p.meal));
+    return tags;
+  }
+
+  function renderBoardSlot(slot, hideTime) {
+    var data = state.data;
+    var me = data.name;
+    var confirmed = slot.confirmed || [];
+    var mineHere = confirmed.some(function (p) { return p.name === me; }) || (data.isVisitor && slot.team === me);
+
+    var box = el('div', 'bslot' + (mineHere ? ' is-mine' : ''));
+    box.appendChild(slotHead(slot, hideTime, countText(slot, confirmed.length),
+      slot.need > 0 && confirmed.length >= slot.need));
+
+    if (!confirmed.length) {
+      box.appendChild(el('p', 'people-empty', '아직 확정된 분이 없습니다.'));
+      return box;
+    }
+
+    var ul = el('ul', 'people');
+    confirmed.forEach(function (p) {
+      var li = el('li', 'person' + (p.name === me ? ' is-me' : ''));
+      li.appendChild(el('span', 'person-name', p.name));
+      personTags(slot, p).forEach(function (t) { li.appendChild(el('span', 'tag', t)); });
+      if (p.phone) li.appendChild(callButton(p.name, p.phone));
+      if (p.memo) li.appendChild(el('span', 'person-memo', '메모: ' + p.memo));
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+
+    var withPhone = confirmed.filter(function (p) { return p.phone; });
+    if (canGroupSms() && withPhone.length > 1) {
+      var g = el('button', 'group-sms', '✉ 이 칸 모두에게 문자 (' + withPhone.length + '명)');
+      g.type = 'button';
+      g.setAttribute('data-group', slot.id);
+      box.appendChild(g);
+    }
+    return box;
+  }
+
+  /* ---------- 확정 관리 (관리자) ---------- */
+
+  function renderAdmin(data) {
+    drawDays($('admin'), data.slots, function (group, showTime) {
+      var wrap = el('div', 'bslots');
+      group.forEach(function (slot) { wrap.appendChild(renderAdminSlot(slot, showTime)); });
+      return wrap;
+    });
+  }
+
+  function renderAdminSlot(slot, hideTime) {
+    var applicants = slot.applicants || [];
+    var assigned = applicants.filter(function (a) { return a.status === '배정'; }).length;
+    var full = slot.need > 0 && assigned >= slot.need;
+
+    var box = el('div', 'bslot');
+    box.appendChild(slotHead(slot, hideTime, countText(slot, assigned), full));
+
+    if (!applicants.length) {
+      box.appendChild(el('p', 'people-empty', '신청하신 분이 없습니다.'));
+      return box;
+    }
+
+    var ul = el('ul', 'applicants');
+    applicants.forEach(function (a) {
+      var on = a.status === '배정';
+      var li = el('li', 'applicant' + (on ? ' is-on' : ''));
+
+      var main = el('div', 'ap-main');
+      main.appendChild(el('span', 'person-name', a.name));
+      if (a.gender) main.appendChild(el('span', 'ap-gender', a.gender));
+      personTags(slot, a).forEach(function (t) { main.appendChild(el('span', 'tag', t)); });
+      li.appendChild(main);
+
+      var subParts = ['확정 ' + a.assigned + '회', '신청 ' + a.applied + '칸'];
+      if (a.status === '대기') subParts.push('대기');
+      li.appendChild(el('div', 'ap-sub', subParts.join(' · ')));
+      if (a.memo) li.appendChild(el('div', 'person-memo', '메모: ' + a.memo));
+
+      var side = el('div', 'ap-side');
+      var btn = el('button', 'assign-btn');
+      btn.type = 'button';
+      if (on) {
+        btn.className += ' is-on';
+        btn.textContent = '✓ 확정됨';
+      } else if (full) {
+        btn.className += ' is-full';
+        btn.textContent = '인원 참';
+        btn.disabled = true;
+      } else {
+        btn.textContent = '확정하기';
+      }
+      btn.setAttribute('data-assign', '1');
+      btn.setAttribute('data-slot', slot.id);
+      btn.setAttribute('data-name', a.name);
+      btn.setAttribute('data-on', on ? '0' : '1');
+      side.appendChild(btn);
+      if (a.phone) side.appendChild(callButton(a.name, a.phone));
+      li.appendChild(side);
+
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    return box;
+  }
+
+  function doAssign(slotId, name, on) {
+    showLoading(on ? '확정하는 중입니다' : '확정을 푸는 중입니다');
+    api('setAssign', { slotId: slotId, name: name, on: on }).then(function (res) {
+      setData(res);
+      hideLoading();
+      render();
+      toast(on ? name + ' 님을 확정했습니다.' : name + ' 님의 확정을 풀었습니다.');
+    }).catch(function (e) {
+      hideLoading();
+      if (e.code === 'AUTH') { showLogin(e.message); return; }
+      toast(e.message);
+      loadData(false);
+    });
+  }
+
+  /* ---------- 신청하기 ---------- */
 
   function stateInfo(slot, mine) {
     if (mine) {
-      if (mine.status === '배정') return { cls: 'is-assigned', mark: '★', text: '배정됨' };
+      if (mine.status === '배정') return { cls: 'is-assigned', mark: '★', text: '확정됨' };
       if (mine.status === '대기') return { cls: 'is-wait', mark: '…', text: '대기' };
       return { cls: 'is-applied', mark: '✓', text: '신청됨' };
     }
@@ -243,86 +541,33 @@
     return { cls: 'is-empty', mark: '＋', text: '신청하기' };
   }
 
-  function render() {
-    var data = state.data;
-    if (!data) return;
+  function extraText(slot, mine) {
+    var parts = [];
+    if (isService(slot) && mine.car) parts.push('차량 제공');
+    if (isDinner(slot) && mealText(mine.meal)) parts.push(mealText(mine.meal));
+    return parts.join(' · ');
+  }
+
+  function renderApply(data) {
     var readOnly = isReadOnly();
-
-    var mineCount = 0, id;
-    for (id in data.mine) {
-      if (Object.prototype.hasOwnProperty.call(data.mine, id)) mineCount++;
-    }
-    $('userName').textContent = data.name + ' 님';
-    $('myCount').textContent = '내 신청 ' + mineCount + '건';
-    var dl = $('deadline');
-    if (data.closed) dl.textContent = '신청이 마감되었습니다';
-    else if (data.deadlineText) dl.textContent = '신청 마감: ' + data.deadlineText;
-    else dl.textContent = '';
-    dl.className = 'topbar-deadline' + (data.closed ? ' is-closed' : '');
-
-    var notice = $('notice');
+    var notice = $('applyNotice');
     if (data.published) {
       notice.hidden = true;
     } else if (data.closed) {
       notice.hidden = false;
-      notice.textContent = '신청이 마감되었습니다. 배정 결과가 나오면 이 화면에서 보실 수 있습니다.';
+      notice.textContent = '신청이 마감되었습니다. 확정된 내용은 "확정 현황"에서 보실 수 있습니다.';
     } else {
       notice.hidden = false;
-      notice.textContent = '참여하실 수 있는 칸을 모두 눌러 신청해 주세요. 신청하신 내용을 보고 장로들이 배정합니다.';
+      notice.textContent = '참여하실 수 있는 칸을 모두 눌러 신청해 주세요. 신청하신 내용을 보고 장로들이 확정합니다.';
     }
 
     renderResult(data);
     renderLegend(data);
 
-    var days = $('days');
-    days.textContent = '';
-    if (!data.slots.length) {
-      days.appendChild(el('p', 'empty', '아직 일정이 올라오지 않았습니다.'));
-      return;
-    }
-
-    var byDate = {}, dateKeys = [];
-    data.slots.forEach(function (slot) {
-      if (!byDate[slot.date]) { byDate[slot.date] = []; dateKeys.push(slot.date); }
-      byDate[slot.date].push(slot);
-    });
-    dateKeys.sort();
-
-    dateKeys.forEach(function (date, dayIndex) {
-      var list = byDate[date];
-      // 날짜마다 다른 색으로 구분합니다. (6가지 색을 차례로 씁니다)
-      var card = el('section', 'day day-c' + (dayIndex % 6));
-      card.appendChild(el('h2', 'day-title', dateText(list[0])));
-
-      var items = [];
-      list.forEach(function (slot) { if (items.indexOf(slot.item) < 0) items.push(slot.item); });
-      items.sort(function (a, b) {
-        var ia = ITEM_ORDER.indexOf(a), ib = ITEM_ORDER.indexOf(b);
-        return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib);
-      });
-
-      items.forEach(function (item) {
-        var slots = list.filter(function (s) { return s.item === item; });
-        var block = el('div', 'item');
-        block.appendChild(el('h3', 'item-title', ITEM_NAME[item] || item));
-
-        // 서버가 보낸 순서(시간, 일정 탭 순서)를 지키면서 같은 시간끼리 묶습니다.
-        var times = [], byTime = {};
-        slots.forEach(function (s) {
-          if (!byTime[s.time]) { byTime[s.time] = []; times.push(s.time); }
-          byTime[s.time].push(s);
-        });
-        times.forEach(function (time) {
-          var group = byTime[time];
-          var showTime = times.length > 1;
-          if (showTime && time) block.appendChild(el('div', 'time-title', timeText(time)));
-          var grid = el('div', 'slots' + (group.length > 1 ? ' slots-2' : ''));
-          group.forEach(function (slot) { grid.appendChild(renderSlot(slot, readOnly, showTime)); });
-          block.appendChild(grid);
-        });
-        card.appendChild(block);
-      });
-      days.appendChild(card);
+    drawDays($('days'), data.slots, function (group, showTime) {
+      var grid = el('div', 'slots' + (group.length > 1 ? ' slots-2' : ''));
+      group.forEach(function (slot) { grid.appendChild(renderSlot(slot, readOnly, showTime)); });
+      return grid;
     });
   }
 
@@ -362,9 +607,12 @@
     var box = $('legend');
     box.textContent = '';
     box.hidden = false;
-    var items = data.published
-      ? [['is-assigned', '★ 배정됨'], ['is-wait', '… 대기']]
-      : [['is-empty', '＋ 신청 전'], ['is-applied', '✓ 신청됨']];
+    var items = [['is-empty', '＋ 신청 전'], ['is-applied', '✓ 신청됨'], ['is-assigned', '★ 확정됨']];
+    var hasWait = false, id;
+    for (id in data.mine) {
+      if (Object.prototype.hasOwnProperty.call(data.mine, id) && data.mine[id].status === '대기') hasWait = true;
+    }
+    if (hasWait) items.push(['is-wait', '… 대기']);
     items.forEach(function (it) { box.appendChild(el('span', 'legend-item ' + it[0], it[1])); });
   }
 
@@ -374,7 +622,7 @@
     box.hidden = !data.published;
     if (!data.published) return;
 
-    box.appendChild(el('h2', 'result-title', '내 배정'));
+    box.appendChild(el('h2', 'result-title', '내 확정 결과'));
     var assigned = [], waiting = [];
     data.slots.forEach(function (slot) {
       var mine = data.mine[slot.id];
@@ -387,7 +635,7 @@
       return;
     }
     if (!assigned.length) {
-      box.appendChild(el('p', 'result-empty', '이번에는 배정된 칸이 없습니다.'));
+      box.appendChild(el('p', 'result-empty', '이번에는 확정된 칸이 없습니다.'));
     }
     function addList(list, cls, mark, label) {
       if (!list.length) return;
@@ -403,12 +651,12 @@
       });
       box.appendChild(ul);
     }
-    addList(assigned, 'is-assigned', '★', '배정');
+    addList(assigned, 'is-assigned', '★', '확정');
     addList(waiting, 'is-wait', '…', '대기');
-    box.appendChild(el('p', 'result-help', '"대기"는 이번에는 배정되지 않았다는 뜻입니다. 궁금하신 점은 장로에게 문의해 주세요.'));
+    box.appendChild(el('p', 'result-help', '"대기"는 이번에는 확정되지 않았다는 뜻입니다. 궁금하신 점은 김유민 형제에게 문의해 주세요.'));
   }
 
-  /* ---------- 추가 정보 창 ---------- */
+  /* ---------- 아래에서 올라오는 창 ---------- */
 
   var sheetState = null;
 
@@ -416,6 +664,72 @@
     var slots = state.data ? state.data.slots : [];
     for (var i = 0; i < slots.length; i++) if (slots[i].id === id) return slots[i];
     return null;
+  }
+
+  function openPanel(title, sub) {
+    $('sheetTitle').textContent = title;
+    $('sheetSub').textContent = sub || '';
+    $('sheetBody').textContent = '';
+    $('sheetActions').textContent = '';
+    $('sheetBackdrop').hidden = false;
+    document.body.classList.add('no-scroll');
+  }
+
+  function addAction(text, cls, handler) {
+    var b = el('button', 'btn ' + cls, text);
+    b.type = 'button';
+    b.addEventListener('click', handler);
+    $('sheetActions').appendChild(b);
+    return b;
+  }
+
+  function addLinkAction(text, cls, href) {
+    var a = el('a', 'btn ' + cls, text);
+    a.href = href;
+    a.addEventListener('click', function () { setTimeout(closeSheet, 300); });
+    $('sheetActions').appendChild(a);
+    return a;
+  }
+
+  function closeSheet() {
+    sheetState = null;
+    $('sheetBackdrop').hidden = true;
+    document.body.classList.remove('no-scroll');
+  }
+
+  /** 📞 버튼: 전화하기 / 문자 보내기 */
+  function openContact(name, phone) {
+    sheetState = { contact: name };
+    openPanel(name + ' 님', phone);
+    addLinkAction('📞 전화하기', 'btn-call', 'tel:' + digits(phone));
+    addLinkAction('✉ 문자 보내기', 'btn-primary', 'sms:' + digits(phone));
+    addAction('닫기', 'btn-plain', closeSheet);
+  }
+
+  function isIOS() {
+    var ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
+  }
+
+  /** 여러 사람에게 한 번에 보내는 문자 주소. 아이폰과 안드로이드의 형식이 다릅니다. */
+  function groupSmsHref(phones) {
+    var list = phones.map(digits).join(',');
+    return isIOS() ? 'sms:/open?addresses=' + list : 'sms:' + list;
+  }
+
+  /** 단체 문자 (관리자와 방문자만) */
+  function openGroupSms(slot) {
+    if (!canGroupSms()) return;
+    var people = (slot.confirmed || []).filter(function (p) { return p.phone; });
+    if (!people.length) return;
+    sheetState = { group: slot.id };
+    openPanel('이 칸 모두에게 문자', slotTitle(slot) + (slot.time ? ' · ' + timeText(slot.time) : ''));
+    var ul = el('ul', 'sms-list');
+    people.forEach(function (p) { ul.appendChild(el('li', '', p.name + '  ' + p.phone)); });
+    $('sheetBody').appendChild(ul);
+    $('sheetBody').appendChild(el('p', 'sms-help', '문자 앱이 열리면 받는 사람이 모두 들어갔는지 확인하신 뒤 보내 주세요.'));
+    addLinkAction('✉ 문자 앱 열기 (' + people.length + '명)', 'btn-primary', groupSmsHref(people.map(function (p) { return p.phone; })));
+    addAction('닫기', 'btn-plain', closeSheet);
   }
 
   function choiceGroup(label, options, value, onChange, hint) {
@@ -440,6 +754,7 @@
     return wrap;
   }
 
+  /** 신청 칸을 눌렀을 때: 추가 정보를 묻는 창 */
   function openSheet(slot) {
     var mine = state.data.mine[slot.id];
     var extra = {
@@ -449,11 +764,8 @@
       memo: mine ? (mine.memo || '') : ''
     };
     sheetState = { slot: slot, extra: extra };
-
-    $('sheetTitle').textContent = slotTitle(slot);
-    $('sheetSub').textContent = slotSub(slot);
+    openPanel(slotTitle(slot), slotSub(slot));
     var body = $('sheetBody');
-    body.textContent = '';
 
     if (isService(slot)) {
       body.appendChild(choiceGroup('차량을 제공하실 수 있나요?',
@@ -477,30 +789,13 @@
     memoWrap.appendChild(memo);
     body.appendChild(memoWrap);
 
-    var actions = $('sheetActions');
-    actions.textContent = '';
-    function addButton(text, cls, handler) {
-      var b = el('button', 'btn ' + cls, text);
-      b.type = 'button';
-      b.addEventListener('click', handler);
-      actions.appendChild(b);
-    }
     if (mine) {
-      addButton('바꾼 내용 저장', 'btn-primary', function () { closeSheet(); doUpdateExtra(slot, extra); });
-      addButton('신청 취소하기', 'btn-danger', function () { closeSheet(); doToggle(slot, false, extra); });
+      addAction('바꾼 내용 저장', 'btn-primary', function () { closeSheet(); doUpdateExtra(slot, extra); });
+      addAction('신청 취소하기', 'btn-danger', function () { closeSheet(); doToggle(slot, false, extra); });
     } else {
-      addButton('신청하기', 'btn-primary', function () { closeSheet(); doToggle(slot, true, extra); });
+      addAction('신청하기', 'btn-primary', function () { closeSheet(); doToggle(slot, true, extra); });
     }
-    addButton('닫기', 'btn-plain', closeSheet);
-
-    $('sheetBackdrop').hidden = false;
-    document.body.classList.add('no-scroll');
-  }
-
-  function closeSheet() {
-    sheetState = null;
-    $('sheetBackdrop').hidden = true;
-    document.body.classList.remove('no-scroll');
+    addAction('닫기', 'btn-plain', closeSheet);
   }
 
   /* ---------- 신청 / 취소 / 수정 (낙관적 업데이트) ---------- */
@@ -593,12 +888,20 @@
     });
   }
 
-  function onSlotClick(ev) {
-    var node = ev.target;
-    while (node && node !== ev.currentTarget && !(node.getAttribute && node.getAttribute('data-id'))) {
+  /* ---------- 누르기 처리 ---------- */
+
+  /** 눌린 요소에서 위로 올라가며 attr 속성이 있는 요소를 찾습니다. */
+  function closestWith(node, attr, stop) {
+    while (node && node !== stop) {
+      if (node.getAttribute && node.getAttribute(attr)) return node;
       node = node.parentNode;
     }
-    if (!node || node === ev.currentTarget) return;
+    return null;
+  }
+
+  function onSlotClick(ev) {
+    var node = closestWith(ev.target, 'data-id', ev.currentTarget);
+    if (!node) return;
     var slot = findSlot(node.getAttribute('data-id'));
     if (!slot || isReadOnly() || state.pending[slot.id]) return;
 
@@ -610,6 +913,21 @@
       return;
     }
     openSheet(slot);
+  }
+
+  function onBoardClick(ev) {
+    var call = closestWith(ev.target, 'data-call', ev.currentTarget);
+    if (call) { openContact(call.getAttribute('data-name'), call.getAttribute('data-phone')); return; }
+    var group = closestWith(ev.target, 'data-group', ev.currentTarget);
+    if (group) {
+      var slot = findSlot(group.getAttribute('data-group'));
+      if (slot) openGroupSms(slot);
+      return;
+    }
+    var assign = closestWith(ev.target, 'data-assign', ev.currentTarget);
+    if (assign && !assign.disabled) {
+      doAssign(assign.getAttribute('data-slot'), assign.getAttribute('data-name'), assign.getAttribute('data-on') === '1');
+    }
   }
 
   /* ---------- 카카오톡 안에서 열었을 때 ---------- */
@@ -645,6 +963,12 @@
       if (state.token) loadData(true); else showLogin('');
     });
     $('days').addEventListener('click', onSlotClick);
+    $('board').addEventListener('click', onBoardClick);
+    $('admin').addEventListener('click', onBoardClick);
+    $('tabs').addEventListener('click', function (ev) {
+      var tab = closestWith(ev.target, 'data-tab', ev.currentTarget);
+      if (tab) switchTab(tab.getAttribute('data-tab'));
+    });
     $('sheetBackdrop').addEventListener('click', function (ev) {
       if (ev.target === $('sheetBackdrop')) closeSheet();
     });

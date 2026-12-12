@@ -10,7 +10,7 @@
  *   Code.gs       상수, 시트 메뉴
  *   Utils.gs      해시, 토큰, 잠금, 로그, 시트 읽기
  *   Setup.gs      초기 설정, 전화번호 해시 변환
- *   Api.gs        웹앱 API (login / getData / toggle / updateExtra)
+ *   Api.gs        웹앱 API (login / getData / toggle / updateExtra / setAssign)
  *   Status.gs     신청현황, 전도인별 탭 그리기와 자동 갱신
  *   Sync.gs       배정 체크박스 동기화, 대기 표시
  *   Recommend.gs  자동 추천 배정
@@ -31,7 +31,7 @@ var TAB = {
 };
 
 var HEAD = {
-  ROSTER: ['이름', '전화번호해시', '성별'],
+  ROSTER: ['이름', '전화번호해시', '성별', '연락처', '권한'],
   SCHEDULE: ['칸ID', '날짜', '요일', '항목', '팀', '시간', '장소', '필요인원', '열림여부', '추천성별'],
   APPLY: ['칸ID', '이름', '신청시각', '상태', '차량제공', '식사방식', '대접가능팀수', '메모'],
   PERSON: ['이름', '성별', '신청한 칸', '배정된 칸', '신청 수', '배정 수'],
@@ -39,6 +39,9 @@ var HEAD = {
 };
 
 var ST = { APPLY: '신청', ASSIGN: '배정', WAIT: '대기', CANCEL: '취소' };
+
+// 명단 탭 "권한" 열의 값
+var ROLE = { ADMIN: '관리자', VISITOR: '방문자' };
 
 var ITEMS = ['오전봉사', '점심식사', '오후봉사', '저녁식사'];
 
@@ -156,6 +159,14 @@ function sha256Hex_(text) {
 
 function hashPhone_(phone) {
   return sha256Hex_(getSalt_() + normPhone_(phone));
+}
+
+/** '01012345678' → '010-1234-5678' */
+function formatPhone_(digits) {
+  var d = normPhone_(digits);
+  if (d.length === 11) return d.substring(0, 3) + '-' + d.substring(3, 7) + '-' + d.substring(7);
+  if (d.length === 10) return d.substring(0, 3) + '-' + d.substring(3, 6) + '-' + d.substring(6);
+  return d;
 }
 
 function isHash_(s) {
@@ -320,7 +331,9 @@ function loadRoster_() {
       name: name,
       key: normName_(name),
       hash: String(v[i][1]).trim(),
-      gender: String(v[i][2]).trim()
+      gender: String(v[i][2]).trim(),
+      phone: normPhone_(v[i][3]),          // 연락처 (숫자만)
+      role: String(v[i][4]).trim()          // 관리자 / 방문자 / 빈칸
     });
   }
   return out;
@@ -408,8 +421,13 @@ function setup() {
   var rows = 500;
 
   // 1. 명단
-  var roster = ensureSheet_(TAB.ROSTER, HEAD.ROSTER, [120, 260, 80]);
+  var roster = ensureSheet_(TAB.ROSTER, HEAD.ROSTER, [120, 260, 80, 140, 80]);
   roster.getRange(2, 2, rows, 1).setNumberFormat('@');
+  roster.getRange(2, 4, rows, 1).setNumberFormat('@');
+  roster.getRange(2, 5, rows, 1).setDataValidation(
+    dv().requireValueInList([ROLE.ADMIN, ROLE.VISITOR], true).setAllowInvalid(false).build());
+  roster.getRange(1, 4).setNote('전화하기·문자 버튼에 쓰는 번호입니다. 이 번호로도 로그인할 수 있습니다.');
+  roster.getRange(1, 5).setNote('관리자: 앱에서 확정할 수 있습니다.\n방문자: 순회 감독자 부부. 확정 현황만 보고 신청은 하지 않습니다.');
   roster.getRange(2, 3, rows, 1).setDataValidation(
     dv().requireValueInList(['형제', '자매'], true).setAllowInvalid(false).build());
   roster.getRange(1, 2).setNote(
@@ -499,11 +517,13 @@ function convertPhones() {
       if (seen[p.key]) dup[p.name] = true;
       seen[p.key] = true;
 
-      if (!p.hash) { empty.push(p.name); continue; }
+      if (!p.hash && !p.phone) { empty.push(p.name); continue; }
       if (isHash_(p.hash)) { already++; continue; }
-      var digits = normPhone_(p.hash);
+      var digits = normPhone_(p.hash || p.phone);
       if (digits.length < 10 || digits.length > 11) { invalid.push(p.name); continue; }
       sh.getRange(p.row, 2).setNumberFormat('@').setValue(hashPhone_(digits));
+      // 연락처 열이 비어 있으면 원래 번호를 함께 적어 둡니다. (전화하기·문자 버튼용)
+      if (!p.phone) sh.getRange(p.row, 4).setNumberFormat('@').setValue(formatPhone_(digits));
       converted++;
     }
     return { converted: converted, already: already, empty: empty, invalid: invalid, dup: Object.keys(dup) };
@@ -542,6 +562,7 @@ function doPost(e) {
       case 'getData': out = apiGetData_(req); break;
       case 'toggle': out = apiToggle_(req); break;
       case 'updateExtra': out = apiUpdateExtra_(req); break;
+      case 'setAssign': out = apiSetAssign_(req); break;
       default: throw apiError_('BAD_REQUEST', '알 수 없는 요청입니다.');
     }
   } catch (err) {
@@ -580,7 +601,9 @@ function apiLogin_(req) {
   var roster = loadRoster_();
   var found = null;
   for (var i = 0; i < roster.length; i++) {
-    if (roster[i].key === nameKey && roster[i].hash === hash) { found = roster[i]; break; }
+    var p = roster[i];
+    // 암호화된 번호(B열) 또는 연락처(D열) 중 하나가 맞으면 됩니다.
+    if (p.key === nameKey && (p.hash === hash || (p.phone && p.phone === phone))) { found = p; break; }
   }
 
   if (!found) {
@@ -610,22 +633,54 @@ function auth_(token) {
   return name;
 }
 
+/** 토큰으로 본인을 확인하고 명단의 권한까지 함께 돌려줍니다. */
+function authUser_(token) {
+  var name = auth_(token);
+  var roster = loadRoster_();
+  for (var i = 0; i < roster.length; i++) {
+    if (roster[i].name === name) {
+      return { name: name, role: roster[i].role, roster: roster };
+    }
+  }
+  throw apiError_('AUTH', '명단에서 찾을 수 없습니다. 다시 로그인해 주세요.');
+}
+
 /* ---------- getData ---------- */
 
+/**
+ * 화면에 필요한 자료를 한 번에 돌려줍니다.
+ *  - slots[].confirmed: 확정(배정)된 사람. 확정되자마자 모두에게 보입니다.
+ *  - slots[].applicants: 신청자 전체 (관리자에게만)
+ *  - 메모는 관리자에게만 보냅니다.
+ */
 function apiGetData_(req) {
-  var name = auth_(req.token);
+  var user = authUser_(req.token);
+  return buildData_(user);
+}
+
+function buildData_(user) {
+  var name = user.name;
+  var isAdmin = user.role === ROLE.ADMIN;
+  var isVisitor = user.role === ROLE.VISITOR;
   var cfg = loadConfig_();
   var slots = loadSlots_();
   var apps = loadApps_();
 
-  var counts = {}, mine = {};
+  var person = {};
+  user.roster.forEach(function (p) { person[p.name] = p; });
+  function phoneOf(n) { return person[n] && person[n].phone ? formatPhone_(person[n].phone) : ''; }
+
+  var counts = {}, mine = {}, bySlot = {}, totalAssign = {}, totalApply = {};
   for (var i = 0; i < apps.length; i++) {
     var a = apps[i];
     if (a.status === ST.CANCEL) continue;
     counts[a.slotId] = (counts[a.slotId] || 0) + 1;
+    (bySlot[a.slotId] = bySlot[a.slotId] || []).push(a);
+    totalApply[a.name] = (totalApply[a.name] || 0) + 1;
+    if (a.status === ST.ASSIGN) totalAssign[a.name] = (totalAssign[a.name] || 0) + 1;
     if (a.name === name) {
       mine[a.slotId] = {
-        status: publicStatus_(a.status, cfg.published),
+        status: a.status === ST.ASSIGN || a.status === ST.WAIT ? a.status : ST.APPLY,
         car: a.car !== '',
         meal: a.meal,
         teams: a.teams,
@@ -637,27 +692,51 @@ function apiGetData_(req) {
   var outSlots = [];
   for (var j = 0; j < slots.length; j++) {
     var s = slots[j];
-    outSlots.push({
-      id: s.id, date: s.date, dow: s.dow, item: s.item, team: s.team,
-      time: s.time, place: s.place, open: s.open, count: counts[s.id] || 0
+    var list = (bySlot[s.id] || []).slice().sort(function (x, y) {
+      return (x.time instanceof Date ? x.time.getTime() : 0) - (y.time instanceof Date ? y.time.getTime() : 0);
     });
+    var confirmed = [];
+    list.forEach(function (a) {
+      if (a.status !== ST.ASSIGN) return;
+      var c = { name: a.name, phone: phoneOf(a.name), car: a.car !== '', meal: a.meal };
+      if (isAdmin) c.memo = a.memo;
+      confirmed.push(c);
+    });
+    var out = {
+      id: s.id, date: s.date, dow: s.dow, item: s.item, team: s.team,
+      time: s.time, place: s.place, open: s.open, need: s.need,
+      count: counts[s.id] || 0, confirmed: confirmed
+    };
+    if (isAdmin) {
+      out.applicants = list.map(function (a) {
+        return {
+          name: a.name,
+          gender: person[a.name] ? person[a.name].gender : '',
+          phone: phoneOf(a.name),
+          status: a.status,
+          car: a.car !== '',
+          meal: a.meal,
+          memo: a.memo,
+          assigned: totalAssign[a.name] || 0,
+          applied: totalApply[a.name] || 0
+        };
+      });
+    }
+    outSlots.push(out);
   }
 
   return {
     ok: true,
     name: name,
+    role: user.role,
+    isAdmin: isAdmin,
+    isVisitor: isVisitor,
     slots: outSlots,
     mine: mine,
     deadlineText: cfg.deadline ? deadlineText_(cfg.deadline) : '',
     closed: cfg.closed,
     published: cfg.published
   };
-}
-
-/** 결과 공개 전에는 배정 여부가 드러나지 않게 모두 "신청"으로 보냅니다. */
-function publicStatus_(status, published) {
-  if (!published) return ST.APPLY;
-  return status === ST.ASSIGN ? ST.ASSIGN : ST.WAIT;
 }
 
 function deadlineText_(d) {
@@ -720,8 +799,16 @@ function countApplied_(apps, slotId) {
  * 신청 또는 취소.
  * want: 'on'(신청) / 'off'(취소) 를 보내면 그 상태로 맞추고, 없으면 현재 상태를 뒤집습니다.
  */
+function rejectVisitor_(user) {
+  if (user.role === ROLE.VISITOR) {
+    throw apiError_('FORBIDDEN', '방문하시는 분은 신청하지 않으셔도 됩니다.');
+  }
+}
+
 function apiToggle_(req) {
-  var name = auth_(req.token);
+  var user = authUser_(req.token);
+  rejectVisitor_(user);
+  var name = user.name;
   var slotId = String(req.slotId || '');
   var slot = checkOpen_(slotId);
   var extra = cleanExtra_(req.extra, slot);
@@ -773,7 +860,9 @@ function apiToggle_(req) {
 }
 
 function apiUpdateExtra_(req) {
-  var name = auth_(req.token);
+  var user = authUser_(req.token);
+  rejectVisitor_(user);
+  var name = user.name;
   var slotId = String(req.slotId || '');
   var slot = checkOpen_(slotId);
   var extra = cleanExtra_(req.extra, slot);
@@ -788,6 +877,52 @@ function apiUpdateExtra_(req) {
     log_(name, '정보수정', slotId);
     return { ok: true };
   });
+}
+
+/* ---------- setAssign (관리자) ---------- */
+
+/**
+ * 관리자가 앱에서 신청자를 확정하거나 확정을 풉니다.
+ * 시트의 배정 체크박스와 같은 일을 하며, 신청 탭의 "상태" 열을 바꿉니다.
+ * 필요 인원이 찬 칸에는 더 확정하지 않습니다.
+ */
+function apiSetAssign_(req) {
+  var user = authUser_(req.token);
+  if (user.role !== ROLE.ADMIN) {
+    throw apiError_('FORBIDDEN', '관리자만 확정할 수 있습니다.');
+  }
+  var slotId = String(req.slotId || '');
+  var target = String(req.name || '');
+  var on = req.on === true;
+
+  var slot = null;
+  loadSlots_().forEach(function (s) { if (s.id === slotId) slot = s; });
+  if (!slot) throw apiError_('NOT_FOUND', '없는 칸입니다. 화면을 새로 고쳐 주세요.');
+
+  withLock_(function () {
+    var apps = loadApps_();
+    var app = findApp_(apps, slotId, target);
+    if (!app || app.status === ST.CANCEL) {
+      throw apiError_('NOT_APPLIED', target + ' 님은 이 칸을 신청하지 않으셨습니다. 화면을 새로 고쳐 주세요.');
+    }
+    if (on) {
+      if (app.status === ST.ASSIGN) return;
+      var assigned = 0;
+      apps.forEach(function (a) { if (a.slotId === slotId && a.status === ST.ASSIGN) assigned++; });
+      if (slot.need > 0 && assigned >= slot.need) {
+        throw apiError_('FULL', '필요 인원(' + slot.need + '명)이 모두 찼습니다. 다른 분의 확정을 먼저 풀어 주세요.');
+      }
+      sheet_(TAB.APPLY).getRange(app.row, 4).setValue(ST.ASSIGN);
+      log_(target, '확정(앱:' + user.name + ')', slotId);
+    } else {
+      if (app.status !== ST.ASSIGN) return;
+      sheet_(TAB.APPLY).getRange(app.row, 4).setValue(ST.APPLY);
+      log_(target, '확정해제(앱:' + user.name + ')', slotId);
+    }
+  });
+
+  // 바뀐 내용을 반영한 전체 자료를 돌려줍니다.
+  return buildData_(authUser_(req.token));
 }
 
 // ==================== Status.gs ====================
@@ -1383,8 +1518,9 @@ function applyRecommendation() {
  * 가짜 이름에는 "(테스트)"가, 가짜 칸ID에는 "TEST-"가 붙습니다.
  * 지울 때는 이 표시가 있는 행만 지우므로 실제 자료는 건드리지 않습니다.
  *
- * 테스트 로그인: 이름 "김하늘(테스트)", 전화번호 010-0000-0001
+ * 테스트 로그인: 이름 "김하늘(테스트)", 전화번호 010-0000-0001  ← 관리자
  *               (두 번째 사람은 010-0000-0002, 이런 식으로 이어집니다)
+ *               방문자: 이름 "방문자(테스트)", 전화번호 010-0000-0099
  */
 
 var TEST_MARK = '(테스트)';
@@ -1402,9 +1538,10 @@ function insertTestData() {
     ];
     var roster = people.map(function (p, i) {
       var phone = '0100000' + ('0000' + (i + 1)).slice(-4);
-      return [p[0] + TEST_MARK, hashPhone_(phone), p[1]];
+      return [p[0] + TEST_MARK, hashPhone_(phone), p[1], formatPhone_(phone), i === 0 ? ROLE.ADMIN : ''];
     });
-    appendRows_(sheet_(TAB.ROSTER), roster);
+    var visitor = ['방문자' + TEST_MARK, hashPhone_('01000000099'), '형제', '010-0000-0099', ROLE.VISITOR];
+    appendRows_(sheet_(TAB.ROSTER), roster.concat([visitor]));
 
     var days = [['2026-12-29', '1229'], ['2026-12-30', '1230'], ['2026-12-31', '1231'], ['2027-01-01', '0101']];
     var slots = [];

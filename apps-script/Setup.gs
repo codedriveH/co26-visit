@@ -12,8 +12,13 @@ function setup() {
   var rows = 500;
 
   // 1. 명단
-  var roster = ensureSheet_(TAB.ROSTER, HEAD.ROSTER, [120, 260, 80]);
+  var roster = ensureSheet_(TAB.ROSTER, HEAD.ROSTER, [120, 260, 80, 140, 80]);
   roster.getRange(2, 2, rows, 1).setNumberFormat('@');
+  roster.getRange(2, 4, rows, 1).setNumberFormat('@');
+  roster.getRange(2, 5, rows, 1).setDataValidation(
+    dv().requireValueInList([ROLE.ADMIN, ROLE.VISITOR], true).setAllowInvalid(false).build());
+  roster.getRange(1, 4).setNote('전화하기·문자 버튼에 쓰는 번호입니다. 이 번호로도 로그인할 수 있습니다.');
+  roster.getRange(1, 5).setNote('관리자: 앱에서 확정할 수 있습니다.\n방문자: 순회 감독자 부부. 확정 현황만 보고 신청은 하지 않습니다.');
   roster.getRange(2, 3, rows, 1).setDataValidation(
     dv().requireValueInList(['형제', '자매'], true).setAllowInvalid(false).build());
   roster.getRange(1, 2).setNote(
@@ -103,11 +108,13 @@ function convertPhones() {
       if (seen[p.key]) dup[p.name] = true;
       seen[p.key] = true;
 
-      if (!p.hash) { empty.push(p.name); continue; }
+      if (!p.hash && !p.phone) { empty.push(p.name); continue; }
       if (isHash_(p.hash)) { already++; continue; }
-      var digits = normPhone_(p.hash);
+      var digits = normPhone_(p.hash || p.phone);
       if (digits.length < 10 || digits.length > 11) { invalid.push(p.name); continue; }
       sh.getRange(p.row, 2).setNumberFormat('@').setValue(hashPhone_(digits));
+      // 연락처 열이 비어 있으면 원래 번호를 함께 적어 둡니다. (전화하기·문자 버튼용)
+      if (!p.phone) sh.getRange(p.row, 4).setNumberFormat('@').setValue(formatPhone_(digits));
       converted++;
     }
     return { converted: converted, already: already, empty: empty, invalid: invalid, dup: Object.keys(dup) };

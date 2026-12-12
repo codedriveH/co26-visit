@@ -20,6 +20,7 @@ function doPost(e) {
       case 'getData': out = apiGetData_(req); break;
       case 'toggle': out = apiToggle_(req); break;
       case 'updateExtra': out = apiUpdateExtra_(req); break;
+      case 'setAssign': out = apiSetAssign_(req); break;
       default: throw apiError_('BAD_REQUEST', '알 수 없는 요청입니다.');
     }
   } catch (err) {
@@ -58,7 +59,9 @@ function apiLogin_(req) {
   var roster = loadRoster_();
   var found = null;
   for (var i = 0; i < roster.length; i++) {
-    if (roster[i].key === nameKey && roster[i].hash === hash) { found = roster[i]; break; }
+    var p = roster[i];
+    // 암호화된 번호(B열) 또는 연락처(D열) 중 하나가 맞으면 됩니다.
+    if (p.key === nameKey && (p.hash === hash || (p.phone && p.phone === phone))) { found = p; break; }
   }
 
   if (!found) {
@@ -88,22 +91,54 @@ function auth_(token) {
   return name;
 }
 
+/** 토큰으로 본인을 확인하고 명단의 권한까지 함께 돌려줍니다. */
+function authUser_(token) {
+  var name = auth_(token);
+  var roster = loadRoster_();
+  for (var i = 0; i < roster.length; i++) {
+    if (roster[i].name === name) {
+      return { name: name, role: roster[i].role, roster: roster };
+    }
+  }
+  throw apiError_('AUTH', '명단에서 찾을 수 없습니다. 다시 로그인해 주세요.');
+}
+
 /* ---------- getData ---------- */
 
+/**
+ * 화면에 필요한 자료를 한 번에 돌려줍니다.
+ *  - slots[].confirmed: 확정(배정)된 사람. 확정되자마자 모두에게 보입니다.
+ *  - slots[].applicants: 신청자 전체 (관리자에게만)
+ *  - 메모는 관리자에게만 보냅니다.
+ */
 function apiGetData_(req) {
-  var name = auth_(req.token);
+  var user = authUser_(req.token);
+  return buildData_(user);
+}
+
+function buildData_(user) {
+  var name = user.name;
+  var isAdmin = user.role === ROLE.ADMIN;
+  var isVisitor = user.role === ROLE.VISITOR;
   var cfg = loadConfig_();
   var slots = loadSlots_();
   var apps = loadApps_();
 
-  var counts = {}, mine = {};
+  var person = {};
+  user.roster.forEach(function (p) { person[p.name] = p; });
+  function phoneOf(n) { return person[n] && person[n].phone ? formatPhone_(person[n].phone) : ''; }
+
+  var counts = {}, mine = {}, bySlot = {}, totalAssign = {}, totalApply = {};
   for (var i = 0; i < apps.length; i++) {
     var a = apps[i];
     if (a.status === ST.CANCEL) continue;
     counts[a.slotId] = (counts[a.slotId] || 0) + 1;
+    (bySlot[a.slotId] = bySlot[a.slotId] || []).push(a);
+    totalApply[a.name] = (totalApply[a.name] || 0) + 1;
+    if (a.status === ST.ASSIGN) totalAssign[a.name] = (totalAssign[a.name] || 0) + 1;
     if (a.name === name) {
       mine[a.slotId] = {
-        status: publicStatus_(a.status, cfg.published),
+        status: a.status === ST.ASSIGN || a.status === ST.WAIT ? a.status : ST.APPLY,
         car: a.car !== '',
         meal: a.meal,
         teams: a.teams,
@@ -115,27 +150,51 @@ function apiGetData_(req) {
   var outSlots = [];
   for (var j = 0; j < slots.length; j++) {
     var s = slots[j];
-    outSlots.push({
-      id: s.id, date: s.date, dow: s.dow, item: s.item, team: s.team,
-      time: s.time, place: s.place, open: s.open, count: counts[s.id] || 0
+    var list = (bySlot[s.id] || []).slice().sort(function (x, y) {
+      return (x.time instanceof Date ? x.time.getTime() : 0) - (y.time instanceof Date ? y.time.getTime() : 0);
     });
+    var confirmed = [];
+    list.forEach(function (a) {
+      if (a.status !== ST.ASSIGN) return;
+      var c = { name: a.name, phone: phoneOf(a.name), car: a.car !== '', meal: a.meal };
+      if (isAdmin) c.memo = a.memo;
+      confirmed.push(c);
+    });
+    var out = {
+      id: s.id, date: s.date, dow: s.dow, item: s.item, team: s.team,
+      time: s.time, place: s.place, open: s.open, need: s.need,
+      count: counts[s.id] || 0, confirmed: confirmed
+    };
+    if (isAdmin) {
+      out.applicants = list.map(function (a) {
+        return {
+          name: a.name,
+          gender: person[a.name] ? person[a.name].gender : '',
+          phone: phoneOf(a.name),
+          status: a.status,
+          car: a.car !== '',
+          meal: a.meal,
+          memo: a.memo,
+          assigned: totalAssign[a.name] || 0,
+          applied: totalApply[a.name] || 0
+        };
+      });
+    }
+    outSlots.push(out);
   }
 
   return {
     ok: true,
     name: name,
+    role: user.role,
+    isAdmin: isAdmin,
+    isVisitor: isVisitor,
     slots: outSlots,
     mine: mine,
     deadlineText: cfg.deadline ? deadlineText_(cfg.deadline) : '',
     closed: cfg.closed,
     published: cfg.published
   };
-}
-
-/** 결과 공개 전에는 배정 여부가 드러나지 않게 모두 "신청"으로 보냅니다. */
-function publicStatus_(status, published) {
-  if (!published) return ST.APPLY;
-  return status === ST.ASSIGN ? ST.ASSIGN : ST.WAIT;
 }
 
 function deadlineText_(d) {
@@ -198,8 +257,16 @@ function countApplied_(apps, slotId) {
  * 신청 또는 취소.
  * want: 'on'(신청) / 'off'(취소) 를 보내면 그 상태로 맞추고, 없으면 현재 상태를 뒤집습니다.
  */
+function rejectVisitor_(user) {
+  if (user.role === ROLE.VISITOR) {
+    throw apiError_('FORBIDDEN', '방문하시는 분은 신청하지 않으셔도 됩니다.');
+  }
+}
+
 function apiToggle_(req) {
-  var name = auth_(req.token);
+  var user = authUser_(req.token);
+  rejectVisitor_(user);
+  var name = user.name;
   var slotId = String(req.slotId || '');
   var slot = checkOpen_(slotId);
   var extra = cleanExtra_(req.extra, slot);
@@ -251,7 +318,9 @@ function apiToggle_(req) {
 }
 
 function apiUpdateExtra_(req) {
-  var name = auth_(req.token);
+  var user = authUser_(req.token);
+  rejectVisitor_(user);
+  var name = user.name;
   var slotId = String(req.slotId || '');
   var slot = checkOpen_(slotId);
   var extra = cleanExtra_(req.extra, slot);
@@ -266,4 +335,50 @@ function apiUpdateExtra_(req) {
     log_(name, '정보수정', slotId);
     return { ok: true };
   });
+}
+
+/* ---------- setAssign (관리자) ---------- */
+
+/**
+ * 관리자가 앱에서 신청자를 확정하거나 확정을 풉니다.
+ * 시트의 배정 체크박스와 같은 일을 하며, 신청 탭의 "상태" 열을 바꿉니다.
+ * 필요 인원이 찬 칸에는 더 확정하지 않습니다.
+ */
+function apiSetAssign_(req) {
+  var user = authUser_(req.token);
+  if (user.role !== ROLE.ADMIN) {
+    throw apiError_('FORBIDDEN', '관리자만 확정할 수 있습니다.');
+  }
+  var slotId = String(req.slotId || '');
+  var target = String(req.name || '');
+  var on = req.on === true;
+
+  var slot = null;
+  loadSlots_().forEach(function (s) { if (s.id === slotId) slot = s; });
+  if (!slot) throw apiError_('NOT_FOUND', '없는 칸입니다. 화면을 새로 고쳐 주세요.');
+
+  withLock_(function () {
+    var apps = loadApps_();
+    var app = findApp_(apps, slotId, target);
+    if (!app || app.status === ST.CANCEL) {
+      throw apiError_('NOT_APPLIED', target + ' 님은 이 칸을 신청하지 않으셨습니다. 화면을 새로 고쳐 주세요.');
+    }
+    if (on) {
+      if (app.status === ST.ASSIGN) return;
+      var assigned = 0;
+      apps.forEach(function (a) { if (a.slotId === slotId && a.status === ST.ASSIGN) assigned++; });
+      if (slot.need > 0 && assigned >= slot.need) {
+        throw apiError_('FULL', '필요 인원(' + slot.need + '명)이 모두 찼습니다. 다른 분의 확정을 먼저 풀어 주세요.');
+      }
+      sheet_(TAB.APPLY).getRange(app.row, 4).setValue(ST.ASSIGN);
+      log_(target, '확정(앱:' + user.name + ')', slotId);
+    } else {
+      if (app.status !== ST.ASSIGN) return;
+      sheet_(TAB.APPLY).getRange(app.row, 4).setValue(ST.APPLY);
+      log_(target, '확정해제(앱:' + user.name + ')', slotId);
+    }
+  });
+
+  // 바뀐 내용을 반영한 전체 자료를 돌려줍니다.
+  return buildData_(authUser_(req.token));
 }

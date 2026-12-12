@@ -65,6 +65,14 @@ function hashPhone_(phone) {
   return sha256Hex_(getSalt_() + normPhone_(phone));
 }
 
+/** '01012345678' → '010-1234-5678' */
+function formatPhone_(digits) {
+  var d = normPhone_(digits);
+  if (d.length === 11) return d.substring(0, 3) + '-' + d.substring(3, 7) + '-' + d.substring(7);
+  if (d.length === 10) return d.substring(0, 3) + '-' + d.substring(3, 6) + '-' + d.substring(6);
+  return d;
+}
+
 function isHash_(s) {
   return /^[0-9a-f]{64}$/.test(String(s));
 }
@@ -227,7 +235,9 @@ function loadRoster_() {
       name: name,
       key: normName_(name),
       hash: String(v[i][1]).trim(),
-      gender: String(v[i][2]).trim()
+      gender: String(v[i][2]).trim(),
+      phone: normPhone_(v[i][3]),          // 연락처 (숫자만)
+      role: String(v[i][4]).trim()          // 관리자 / 방문자 / 빈칸
     });
   }
   return out;
