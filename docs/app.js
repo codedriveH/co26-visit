@@ -374,16 +374,35 @@
   function renderBoard(data) {
     $('boardLead').textContent = '확정된 분의 이름이 바로 보입니다. 이름을 누르면 전화하거나 문자를 보낼 수 있습니다.';
     drawDays($('board'), data.slots, function (group, showTime) {
-      var wrap = el('div', 'bslots');
-      group.forEach(function (slot) { wrap.appendChild(renderBoardSlot(slot, showTime)); });
-      return wrap;
+      return drawGroupBox(group, showTime, renderBoardSlot);
     });
   }
 
-  function slotHead(slot, hideTime, countText, full) {
+  /**
+   * 같은 시간대 칸들을 묶어 그립니다.
+   * 시간·장소·인도자가 모두 같으면 묶음 위에 한 번만 쓰고, 칸 제목은 이름과 인원만 남깁니다.
+   */
+  function drawGroupBox(group, showTime, drawSlot) {
+    var wrap = el('div', 'bslots');
+    var place = group[0].place;
+    var samePlace = group.every(function (s) { return s.place === place; });
+    var parts = [];
+    if (!showTime && group[0].time) parts.push(timeText(group[0].time));
+    if (samePlace && place) parts.push(place);
+    if (parts.length && (group.length > 1 || teamText(group[0]))) {
+      wrap.appendChild(el('div', 'group-head', parts.join(' · ')));
+    }
+    var shared = parts.length > 0 && (group.length > 1 || teamText(group[0]));
+    group.forEach(function (slot) {
+      wrap.appendChild(drawSlot(slot, showTime || shared, shared && samePlace));
+    });
+    return wrap;
+  }
+
+  function slotHead(slot, hideTime, countText, full, hidePlace) {
     var head = el('div', 'bslot-head');
     if (teamText(slot)) head.appendChild(el('span', 'slot-team', teamText(slot)));
-    var sub = hideTime ? slot.place : slotSub(slot);
+    var sub = hidePlace ? '' : (hideTime ? slot.place : slotSub(slot));
     if (sub) head.appendChild(el('span', 'bslot-info', sub));
     if (countText) head.appendChild(el('span', 'bslot-count' + (full ? ' is-full' : ''), countText));
     return head;
@@ -411,25 +430,36 @@
     return tags;
   }
 
-  function renderBoardSlot(slot, hideTime) {
+  function renderBoardSlot(slot, hideTime, hidePlace) {
     var data = state.data;
     var me = data.name;
     var confirmed = slot.confirmed || [];
     var mineHere = confirmed.some(function (p) { return p.name === me; }) || (data.isVisitor && slot.team === me);
 
     var box = el('div', 'bslot' + (mineHere ? ' is-mine' : ''));
-    box.appendChild(slotHead(slot, hideTime, countText(slot, confirmed.length),
-      slot.need > 0 && confirmed.length >= slot.need));
+    var isFull = slot.need > 0 && confirmed.length >= slot.need;
+    // 식사처럼 감독자 이름이 없는 칸은 제목 줄 없이 인원을 이름 옆에 붙입니다.
+    var compact = !teamText(slot) && (hidePlace || !slotSub(slot));
+    if (!compact) box.appendChild(slotHead(slot, hideTime, countText(slot, confirmed.length), isFull, hidePlace));
 
-    if (!confirmed.length) {
+    var empty = Math.max(0, (slot.need || 0) - confirmed.length);
+    if (!confirmed.length && !empty) {
       box.appendChild(el('p', 'people-empty', '아직 확정된 분이 없습니다.'));
       return box;
     }
 
     // 이름을 한 줄에 가로로 이어서 보여 줍니다. 이름을 누르면 전화·문자 창이 열립니다.
+    // 남은 자리는 점선 동그라미 "빈자리"로 채웁니다. (보조는 언제나 맨 끝)
     var chips = el('div', 'pchips');
     var memos = [];
+    var emptyDrawn = false;
+    function drawEmpty() {
+      if (emptyDrawn) return;
+      emptyDrawn = true;
+      for (var k = 0; k < empty; k++) chips.appendChild(el('span', 'pchip is-empty', '빈자리'));
+    }
     confirmed.forEach(function (p) {
+      if (p.helper) drawEmpty();
       var cls = 'pchip' + (p.name === me ? ' is-me' : '') + (p.helper ? ' is-helper' : '');
       var chip = el(p.phone ? 'button' : 'span', cls);
       if (p.phone) {
@@ -447,6 +477,8 @@
       chips.appendChild(chip);
       if (p.memo && p.memo !== '관리자가 추가') memos.push(p.name + ': ' + p.memo);
     });
+    drawEmpty();
+    if (compact) chips.appendChild(el('span', 'bslot-count' + (isFull ? ' is-full' : ''), countText(slot, confirmed.length)));
     box.appendChild(chips);
     memos.forEach(function (m) { box.appendChild(el('p', 'pchip-memo', '메모 · ' + m)); });
     return box;
@@ -456,19 +488,17 @@
 
   function renderAdmin(data) {
     drawDays($('admin'), data.slots, function (group, showTime) {
-      var wrap = el('div', 'bslots');
-      group.forEach(function (slot) { wrap.appendChild(renderAdminSlot(slot, showTime)); });
-      return wrap;
+      return drawGroupBox(group, showTime, renderAdminSlot);
     });
   }
 
-  function renderAdminSlot(slot, hideTime) {
+  function renderAdminSlot(slot, hideTime, hidePlace) {
     var applicants = slot.applicants || [];
     var assigned = applicants.filter(function (a) { return a.status === '배정'; }).length;
     var full = slot.need > 0 && assigned >= slot.need;
 
     var box = el('div', 'bslot');
-    box.appendChild(slotHead(slot, hideTime, countText(slot, assigned), full));
+    box.appendChild(slotHead(slot, hideTime, countText(slot, assigned), full, hidePlace));
 
     if (!applicants.length) {
       box.appendChild(el('p', 'people-empty', '신청하신 분이 없습니다.'));

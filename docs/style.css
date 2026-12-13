@@ -387,6 +387,15 @@ button:focus-visible {
 }
 .bslot.is-mine { border: 2px solid var(--primary); }
 .bslot-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+/* 같은 시간대 칸들 위에 한 번만 쓰는 시간·장소·인도자 */
+.group-head {
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--day-accent, var(--primary));
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.45;
+}
 .bslot-info { font-size: 17px; color: var(--muted); }
 .bslot-count {
   margin-left: auto;
@@ -399,6 +408,7 @@ button:focus-visible {
   white-space: nowrap;
 }
 .bslot-count.is-full { background: var(--success-soft); color: var(--success); }
+.pchips > .bslot-count { align-self: center; }
 
 .people, .applicants { margin: 8px 0 0; padding: 0; list-style: none; }
 .person {
@@ -473,6 +483,14 @@ button.pchip:active { background: var(--surface-soft); }
 .pchip.is-me { border: 2px solid var(--primary); }
 .pchip.is-me .pchip-name::after { content: " (나)"; color: var(--primary-active); font-size: 15px; }
 .pchip-memo { margin-top: 6px; font-size: 16px; color: var(--muted); }
+/* 남은 자리 */
+.pchip.is-empty {
+  border: 2px dashed var(--line-strong);
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 600;
+}
 
 .applicant {
   display: grid;
