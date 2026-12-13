@@ -187,6 +187,11 @@ button:focus-visible {
 }
 .topbar-deadline:empty { display: none; }
 .topbar-deadline.is-closed { color: var(--amber); font-weight: 500; }
+/* 확정 현황·확정 관리 탭: 이름과 탭만 남긴 낮은 상단 띠 */
+.topbar-count:empty { display: none; }
+.topbar.is-compact { padding-bottom: 10px; }
+.topbar.is-compact .topbar-name { font-size: 19px; font-weight: 600; color: var(--on-dark); }
+.topbar.is-compact .tabs { margin-top: 8px; }
 
 /* ---------- 본문 ---------- */
 

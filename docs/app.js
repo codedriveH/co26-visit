@@ -365,9 +365,12 @@
       if (Object.prototype.hasOwnProperty.call(data.mine, id)) mineCount++;
     }
     $('userName').textContent = data.name + ' 님' + (data.isAdmin ? ' · 관리자' : '');
-    $('myCount').textContent = data.isVisitor ? '순회 방문 일정' : '내 신청 ' + mineCount + '건';
+    // "내 신청 ○건"과 마감일은 신청하기 탭에서만 보여 줍니다. 다른 탭에서는 상단 띠를 낮게 합니다.
+    var compact = state.tab !== 'apply';
+    document.querySelector('.topbar').classList.toggle('is-compact', compact);
+    $('myCount').textContent = compact ? '' : '내 신청 ' + mineCount + '건';
     var dl = $('deadline');
-    if (data.isVisitor) dl.textContent = '';
+    if (compact) dl.textContent = '';
     else if (data.closed) dl.textContent = '신청이 마감되었습니다';
     else if (data.deadlineText) dl.textContent = '신청 마감: ' + data.deadlineText;
     else dl.textContent = '';
