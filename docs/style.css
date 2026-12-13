@@ -222,19 +222,20 @@ button:focus-visible {
 .day {
   --day-accent: var(--primary);
   --day-tint: #f3ddd3;
-  margin-bottom: 20px;
-  padding: 0 14px 16px;
+  --day-bg: var(--surface-card);
+  margin-bottom: 32px;
+  padding: 0 14px 18px;
   border-radius: 12px;
-  background: var(--surface-card);
+  background: var(--day-bg);
   overflow: hidden;
 }
-/* 날짜별 색: 제목 띠와 시간 표시 줄에만 쓰고, 칸의 상태 색은 그대로 둡니다. */
-.day-c0 { --day-accent: #cc785c; --day-tint: #f3ddd3; }
-.day-c1 { --day-accent: #3f9c8a; --day-tint: #d5ebe5; }
-.day-c2 { --day-accent: #d68f3c; --day-tint: #f6e4c6; }
-.day-c3 { --day-accent: #5f82b0; --day-tint: #dbe4f0; }
-.day-c4 { --day-accent: #6f9d58; --day-tint: #dfecd6; }
-.day-c5 { --day-accent: #9b74a6; --day-tint: #eadfee; }
+/* 날짜별 색: 제목 띠(tint)와 같은 계열의 옅은 색(bg)을 날짜 카드 배경에 깔아 날짜 경계를 구분합니다. */
+.day-c0 { --day-accent: #cc785c; --day-tint: #f3ddd3; --day-bg: #faeee8; }
+.day-c1 { --day-accent: #3f9c8a; --day-tint: #d5ebe5; --day-bg: #e9f4f0; }
+.day-c2 { --day-accent: #d68f3c; --day-tint: #f6e4c6; --day-bg: #fbf1e1; }
+.day-c3 { --day-accent: #5f82b0; --day-tint: #dbe4f0; --day-bg: #ecf1f8; }
+.day-c4 { --day-accent: #6f9d58; --day-tint: #dfecd6; --day-bg: #eef5e9; }
+.day-c5 { --day-accent: #9b74a6; --day-tint: #eadfee; --day-bg: #f4eef7; }
 .day-title {
   margin: 0 -14px;
   padding: 14px 14px 12px 16px;
