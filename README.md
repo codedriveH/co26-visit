@@ -137,7 +137,15 @@ GitHub 웹사이트에서 바로 고칠 수 있습니다. 저장소에서 `docs/
 2. 저장소의 **Settings → Pages**로 갑니다.
 3. **Source**는 `Deploy from a branch`, **Branch**는 `main`, 폴더는 `/docs`를 고르고 **Save**를 누릅니다.
 4. 1~2분 뒤 같은 화면 위쪽에 주소가 나옵니다. (`https://아이디.github.io/저장소이름/`)
-5. 이 주소를 카카오톡으로 전도인들에게 보내면 됩니다.
+5. 이 주소도 계속 작동하지만, 고친 화면이 반영되기까지 최대 10분쯤 걸립니다(GitHub Pages의 고정 캐시).
+
+#### 8-1. Cloudflare Pages (전도인에게 보내는 주소)
+
+- 주소: **https://co26-visit.pages.dev/** (편지 페이지: `https://co26-visit.pages.dev/meeting-time/`)
+- `docs` 폴더가 바뀌어 `main`에 올라가면 GitHub Actions(`.github/workflows/cloudflare-pages.yml`)가 자동으로 배포합니다. 1분 안팎이면 끝나고, 새로 고침하면 바로 새 화면이 보입니다.
+- 필요한 비밀값: 저장소 **Settings → Secrets and variables → Actions**의 `CLOUDFLARE_API_TOKEN` (Cloudflare Pages 편집 권한만 준 키). 키를 재발급하면 이 값도 바꿔야 합니다.
+- 배포 결과는 저장소의 **Actions** 탭 → "Cloudflare Pages 배포"에서 볼 수 있습니다.
+- 이 주소를 카카오톡으로 전도인들에게 보내면 됩니다.
 
 ### 9. 테스트해 보기
 
