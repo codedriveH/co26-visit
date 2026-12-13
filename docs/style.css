@@ -764,3 +764,25 @@ button.pchip:active { background: var(--surface-soft); }
   .spinner, .mini-spinner { -webkit-animation-duration: 2.5s; animation-duration: 2.5s; }
   .slot:active:not(:disabled) { transform: none; }
 }
+
+/* 감독자 이름을 왼쪽 고정 폭에, 전도인 이름 칩은 오른쪽에 가지런히 */
+.brow {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  column-gap: 10px;
+  align-items: start;
+}
+.brow-label {
+  padding-right: 8px;
+  border-right: 2px solid var(--couple, var(--line-strong));
+  color: var(--couple, var(--ink));
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 48px;
+  white-space: nowrap;
+}
+.brow .pchips { margin-top: 0; }
+
+/* 둥근 칩 안쪽 여백 줄이기 (높이 48px은 유지) */
+.pchip { padding: 6px 10px; gap: 4px; border-radius: 12px; }
+.pchips { gap: 6px; }

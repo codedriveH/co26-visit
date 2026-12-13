@@ -535,7 +535,9 @@
     var isFull = slot.need > 0 && confirmed.length >= slot.need;
     // 식사처럼 감독자 이름이 없는 칸은 제목 줄 없이 인원을 이름 옆에 붙입니다.
     var compact = !teamText(slot) && (hidePlace || !slotSub(slot));
-    if (!compact) box.appendChild(slotHead(slot, hideTime, countText(slot, confirmed.length), isFull, hidePlace));
+    // 확정 인원 숫자는 빼고(이름과 빈자리로 알 수 있음), 감독자 이름을 이름 줄 왼쪽에 고정 폭으로 둡니다.
+    var inlineTeam = teamText(slot) && hidePlace;
+    if (!compact && !inlineTeam) box.appendChild(slotHead(slot, hideTime, '', isFull, hidePlace));
 
     var empty = Math.max(0, (slot.need || 0) - confirmed.length);
     if (!confirmed.length && !empty) {
@@ -582,8 +584,14 @@
       if (p.memo && p.memo !== '관리자가 추가') memos.push(p.name + ': ' + p.memo);
     });
     drawEmpty();
-    if (compact) chips.appendChild(el('span', 'bslot-count' + (isFull ? ' is-full' : ''), countText(slot, confirmed.length)));
-    box.appendChild(chips);
+    if (inlineTeam) {
+      var row = el('div', 'brow');
+      row.appendChild(el('div', 'brow-label', teamText(slot)));
+      row.appendChild(chips);
+      box.appendChild(row);
+    } else {
+      box.appendChild(chips);
+    }
     memos.forEach(function (m) { box.appendChild(el('p', 'pchip-memo', '메모 · ' + m)); });
     return box;
   }
