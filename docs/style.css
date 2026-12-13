@@ -519,6 +519,11 @@ button.pchip:active { background: var(--surface-soft); }
   font-size: 16px;
   font-weight: 600;
 }
+/* 눌러서 신청할 수 있는 빈자리 */
+.pchip.is-empty.is-tap { border-color: var(--primary); color: var(--primary-active); font-weight: 700; }
+.pchip.is-empty.is-tap:active { background: #fdf3ee; }
+/* 빈자리에서 넘어왔을 때 그 칸을 잠깐 강조 */
+.slot.is-flash { box-shadow: 0 0 0 4px var(--primary); transition: box-shadow 0.3s; }
 
 .applicant {
   display: grid;

@@ -369,10 +369,38 @@
     window.scrollTo(0, 0);
   }
 
+  /** 확정 현황의 빈자리에서 바로 신청할 수 있는 칸인지 */
+  function canApplyFromBoard(slot) {
+    var d = state.data;
+    // 이미 신청했거나 확정된 칸은 다시 신청할 필요가 없으므로 제외합니다.
+    return !!(d && ('role' in d) && !d.isVisitor && !isReadOnly() && slot.open &&
+      !d.mine[slot.id] && availableTabs().indexOf('apply') >= 0);
+  }
+
+  /** 빈자리를 눌렀을 때: 신청하기 탭의 그 칸으로 가서 신청 창을 엽니다. */
+  function goToApply(slotId) {
+    var slot = findSlot(slotId);
+    if (!slot || !canApplyFromBoard(slot)) return;
+    switchTab('apply');
+    var btn = null;
+    Array.prototype.forEach.call($('days').querySelectorAll('.slot'), function (b) {
+      if (b.getAttribute('data-id') === slotId) btn = b;
+    });
+    if (btn) {
+      btn.scrollIntoView({ block: 'center' });
+      btn.classList.add('is-flash');
+      setTimeout(function () { btn.classList.remove('is-flash'); }, 2500);
+    }
+    // 아직 신청하지 않은 칸이면 신청 창을 바로 엽니다. (창에서 "신청하기"를 눌러야 신청됩니다)
+    if (!state.data.mine[slotId] && !state.pending[slotId]) openSheet(slot);
+  }
+
   /* ---------- 확정 현황 ---------- */
 
   function renderBoard(data) {
-    $('boardLead').textContent = '확정된 분의 이름이 바로 보입니다. 이름을 누르면 전화하거나 문자를 보낼 수 있습니다.';
+    var lead = '확정된 분의 이름이 바로 보입니다. 이름을 누르면 전화하거나 문자를 보낼 수 있습니다.';
+    if (!data.isVisitor && !isReadOnly()) lead += ' "＋ 빈자리"를 누르면 그 칸에 바로 신청할 수 있습니다.';
+    $('boardLead').textContent = lead;
     drawDays($('board'), data.slots, function (group, showTime) {
       return drawGroupBox(group, showTime, renderBoardSlot, true);
     });
@@ -494,7 +522,16 @@
     function drawEmpty() {
       if (emptyDrawn) return;
       emptyDrawn = true;
-      for (var k = 0; k < empty; k++) chips.appendChild(el('span', 'pchip is-empty', '빈자리'));
+      var tappable = canApplyFromBoard(slot);
+      for (var k = 0; k < empty; k++) {
+        var e = el(tappable ? 'button' : 'span', 'pchip is-empty' + (tappable ? ' is-tap' : ''), tappable ? '＋ 빈자리' : '빈자리');
+        if (tappable) {
+          e.type = 'button';
+          e.setAttribute('data-apply', slot.id);
+          e.setAttribute('aria-label', '이 칸에 신청하기');
+        }
+        chips.appendChild(e);
+      }
     }
     confirmed.forEach(function (p) {
       if (p.helper) drawEmpty();
@@ -1043,6 +1080,8 @@
   function onBoardClick(ev) {
     var call = closestWith(ev.target, 'data-call', ev.currentTarget);
     if (call) { openContact(call.getAttribute('data-name'), call.getAttribute('data-phone')); return; }
+    var apply = closestWith(ev.target, 'data-apply', ev.currentTarget);
+    if (apply) { goToApply(apply.getAttribute('data-apply')); return; }
     var add = closestWith(ev.target, 'data-add', ev.currentTarget);
     if (add && !add.disabled) {
       var s = findSlot(add.getAttribute('data-add'));
