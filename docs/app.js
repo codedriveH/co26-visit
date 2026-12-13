@@ -374,15 +374,36 @@
   function renderBoard(data) {
     $('boardLead').textContent = '확정된 분의 이름이 바로 보입니다. 이름을 누르면 전화하거나 문자를 보낼 수 있습니다.';
     drawDays($('board'), data.slots, function (group, showTime) {
-      return drawGroupBox(group, showTime, renderBoardSlot);
+      return drawGroupBox(group, showTime, renderBoardSlot, true);
     });
+  }
+
+  /** 팀 이름(순회 감독자) → 몇 번째 부부인지 */
+  function coupleIndex() {
+    var map = {};
+    ((state.data && state.data.couples) || []).forEach(function (pair, i) {
+      pair.forEach(function (n) { map[n] = i; });
+    });
+    return map;
+  }
+
+  /** 부부 카드: 남편 칸, 아내 칸을 한 카드 안에 위아래로 놓습니다. */
+  function coupleCard(index, pair, rows) {
+    var mine = rows.some(function (r) { return r.className.indexOf('is-mine') >= 0; });
+    var card = el('div', 'couple couple-c' + (index % 2) + (mine ? ' is-mine' : ''));
+    card.appendChild(el('div', 'couple-head', pair.join(' · ') + ' 부부'));
+    rows.forEach(function (r) {
+      r.className += ' in-couple';
+      card.appendChild(r);
+    });
+    return card;
   }
 
   /**
    * 같은 시간대 칸들을 묶어 그립니다.
    * 시간·장소·인도자가 모두 같으면 묶음 위에 한 번만 쓰고, 칸 제목은 이름과 인원만 남깁니다.
    */
-  function drawGroupBox(group, showTime, drawSlot) {
+  function drawGroupBox(group, showTime, drawSlot, byCouple) {
     var wrap = el('div', 'bslots');
     var place = group[0].place;
     var samePlace = group.every(function (s) { return s.place === place; });
@@ -393,8 +414,25 @@
       wrap.appendChild(el('div', 'group-head', parts.join(' · ')));
     }
     var shared = parts.length > 0 && (group.length > 1 || teamText(group[0]));
+    var couples = (state.data && state.data.couples) || [];
+    var idx = byCouple ? coupleIndex() : {};
+    var cards = {};
     group.forEach(function (slot) {
-      wrap.appendChild(drawSlot(slot, showTime || shared, shared && samePlace));
+      var box = drawSlot(slot, showTime || shared, shared && samePlace);
+      var ci = idx[slot.team];
+      if (ci === undefined) { wrap.appendChild(box); return; }
+      // 같은 부부의 칸은 처음 나온 자리에 카드 하나로 모읍니다. (남편 → 아내 순서)
+      if (!cards[ci]) {
+        cards[ci] = { rows: [], holder: el('div', '') };
+        wrap.appendChild(cards[ci].holder);
+      }
+      cards[ci].rows.push({ order: couples[ci].indexOf(slot.team), box: box });
+    });
+    Object.keys(cards).forEach(function (ci) {
+      var c = cards[ci];
+      c.rows.sort(function (a, b) { return a.order - b.order; });
+      var card = coupleCard(Number(ci), couples[ci], c.rows.map(function (r) { return r.box; }));
+      wrap.replaceChild(card, c.holder);
     });
     return wrap;
   }

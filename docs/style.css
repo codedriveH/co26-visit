@@ -386,6 +386,34 @@ button:focus-visible {
   background: var(--canvas);
 }
 .bslot.is-mine { border: 2px solid var(--primary); }
+
+/* 순회 감독자 부부 카드: 남편 칸과 아내 칸을 한 카드로 묶습니다 */
+.couple {
+  --couple: #3f6fb0;
+  --couple-tint: #e6eef8;
+  border: 1px solid var(--hairline);
+  border-left: 6px solid var(--couple);
+  border-radius: 12px;
+  background: var(--canvas);
+  overflow: hidden;
+}
+.couple-c1 { --couple: #7a5aa6; --couple-tint: #efe8f6; }
+.couple.is-mine { border-color: var(--primary); border-left-color: var(--couple); box-shadow: 0 0 0 1px var(--primary); }
+.couple-head {
+  padding: 8px 12px;
+  background: var(--couple-tint);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+}
+.bslot.in-couple {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.bslot.in-couple + .bslot.in-couple { border-top: 1px dashed var(--line-strong); }
+.bslot.in-couple.is-mine { background: #fdf3ee; }
+.bslot.in-couple .slot-team { background: var(--couple-tint); }
 .bslot-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 /* 같은 시간대 칸들 위에 한 번만 쓰는 시간·장소·인도자 */
 .group-head {

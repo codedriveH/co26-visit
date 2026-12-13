@@ -91,6 +91,17 @@ function auth_(token) {
   return name;
 }
 
+/**
+ * 순회 감독자 부부 짝: 명단의 "방문자"를 위에서부터 두 명씩 한 부부로 묶습니다.
+ * 예) 조형철, 이행정, 김영호, 민경주 → [[조형철, 이행정], [김영호, 민경주]]
+ */
+function visitorCouples_(roster) {
+  var v = roster.filter(function (p) { return p.role === ROLE.VISITOR; }).map(function (p) { return p.name; });
+  var out = [];
+  for (var i = 0; i + 1 < v.length; i += 2) out.push([v[i], v[i + 1]]);
+  return out;
+}
+
 /** 토큰으로 본인을 확인하고 명단의 권한까지 함께 돌려줍니다. */
 function authUser_(token) {
   var name = auth_(token);
@@ -203,6 +214,7 @@ function buildData_(user) {
     isVisitor: isVisitor,
     slots: outSlots,
     mine: mine,
+    couples: visitorCouples_(user.roster),
     people: isAdmin ? user.roster.filter(function (p) { return p.role !== ROLE.VISITOR; })
       .map(function (p) { return { name: p.name, gender: p.gender }; }) : undefined,
     deadlineText: cfg.deadline ? deadlineText_(cfg.deadline) : '',
