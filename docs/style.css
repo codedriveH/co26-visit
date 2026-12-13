@@ -437,18 +437,42 @@ button:focus-visible {
 .person-memo { flex-basis: 100%; font-size: 16px; color: var(--muted); }
 .people-empty { margin-top: 8px; color: var(--muted); font-size: 17px; }
 
-.group-sms {
-  width: 100%;
-  min-height: 48px;
-  margin-top: 8px;
-  border: 1px solid var(--surface-dark);
-  border-radius: 8px;
-  background: transparent;
+/* 확정 현황: 이름을 가로로 이어 붙인 칩 */
+.pchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.pchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 6px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9999px;
+  background: #fff;
   color: var(--ink);
-  font-size: 17px;
+  font: inherit;
+  line-height: 1.2;
+}
+button.pchip { cursor: pointer; }
+button.pchip:active { background: var(--surface-soft); }
+.pchip-name { font-size: 19px; font-weight: 700; }
+.pchip-tag {
+  padding: 1px 7px;
+  border-radius: 9999px;
+  background: var(--surface-card);
+  color: var(--body);
+  font-size: 14px;
   font-weight: 600;
 }
-.group-sms:active { background: var(--surface-soft); }
+.pchip-label { font-size: 14px; font-weight: 700; color: #8a5a17; }
+.pchip.is-helper { border-style: dashed; border-color: #d6a35a; background: #fdf6ea; }
+.pchip.is-me { border: 2px solid var(--primary); }
+.pchip.is-me .pchip-name::after { content: " (나)"; color: var(--primary-active); font-size: 15px; }
+.pchip-memo { margin-top: 6px; font-size: 16px; color: var(--muted); }
 
 .applicant {
   display: grid;
@@ -532,9 +556,6 @@ button:focus-visible {
 .pick-btn[aria-pressed="true"] .ap-gender { color: var(--on-dark); }
 .btn:disabled { opacity: 0.55; }
 
-.sms-list { margin: 0 0 8px; padding: 0; list-style: none; }
-.sms-list li { padding: 6px 0; border-bottom: 1px solid var(--hairline); color: var(--ink); }
-.sms-help { margin-bottom: 14px; font-size: 16px; color: var(--muted); }
 
 /* ---------- 내 배정 ---------- */
 

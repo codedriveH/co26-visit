@@ -203,7 +203,6 @@
   }
   function isService(slot) { return slot.item.indexOf('봉사') >= 0; }
   function isDinner(slot) { return slot.item.indexOf('식사') >= 0; }
-  function canGroupSms() { return !!(state.data && (state.data.isAdmin || state.data.isVisitor)); }
 
   function dateText(slot) {
     var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(slot.date);
@@ -373,7 +372,7 @@
   /* ---------- 확정 현황 ---------- */
 
   function renderBoard(data) {
-    $('boardLead').textContent = '확정된 분의 이름이 바로 보입니다. 📞을 누르면 전화하거나 문자를 보낼 수 있습니다.';
+    $('boardLead').textContent = '확정된 분의 이름이 바로 보입니다. 이름을 누르면 전화하거나 문자를 보낼 수 있습니다.';
     drawDays($('board'), data.slots, function (group, showTime) {
       var wrap = el('div', 'bslots');
       group.forEach(function (slot) { wrap.appendChild(renderBoardSlot(slot, showTime)); });
@@ -427,24 +426,29 @@
       return box;
     }
 
-    var ul = el('ul', 'people');
+    // 이름을 한 줄에 가로로 이어서 보여 줍니다. 이름을 누르면 전화·문자 창이 열립니다.
+    var chips = el('div', 'pchips');
+    var memos = [];
     confirmed.forEach(function (p) {
-      var li = el('li', 'person' + (p.name === me ? ' is-me' : ''));
-      li.appendChild(el('span', 'person-name', p.name));
-      personTags(slot, p).forEach(function (t) { li.appendChild(el('span', 'tag' + (t === '보조' ? ' tag-helper' : ''), t)); });
-      if (p.phone) li.appendChild(callButton(p.name, p.phone));
-      if (p.memo && p.memo !== '관리자가 추가') li.appendChild(el('span', 'person-memo', '메모: ' + p.memo));
-      ul.appendChild(li);
+      var cls = 'pchip' + (p.name === me ? ' is-me' : '') + (p.helper ? ' is-helper' : '');
+      var chip = el(p.phone ? 'button' : 'span', cls);
+      if (p.phone) {
+        chip.type = 'button';
+        chip.setAttribute('data-call', '1');
+        chip.setAttribute('data-name', p.name);
+        chip.setAttribute('data-phone', p.phone);
+        chip.setAttribute('aria-label', p.name + ' 님께 전화 또는 문자');
+      }
+      if (p.helper) chip.appendChild(el('span', 'pchip-label', '보조'));
+      chip.appendChild(el('span', 'pchip-name', p.name));
+      personTags(slot, p).forEach(function (t) {
+        if (t !== '보조') chip.appendChild(el('span', 'pchip-tag', t));
+      });
+      chips.appendChild(chip);
+      if (p.memo && p.memo !== '관리자가 추가') memos.push(p.name + ': ' + p.memo);
     });
-    box.appendChild(ul);
-
-    var withPhone = confirmed.filter(function (p) { return p.phone; });
-    if (canGroupSms() && withPhone.length > 1) {
-      var g = el('button', 'group-sms', '✉ 이 칸 모두에게 문자 (' + withPhone.length + '명)');
-      g.type = 'button';
-      g.setAttribute('data-group', slot.id);
-      box.appendChild(g);
-    }
+    box.appendChild(chips);
+    memos.forEach(function (m) { box.appendChild(el('p', 'pchip-memo', '메모 · ' + m)); });
     return box;
   }
 
@@ -785,32 +789,6 @@
     addAction('닫기', 'btn-plain', closeSheet);
   }
 
-  function isIOS() {
-    var ua = navigator.userAgent || '';
-    return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
-  }
-
-  /** 여러 사람에게 한 번에 보내는 문자 주소. 아이폰과 안드로이드의 형식이 다릅니다. */
-  function groupSmsHref(phones) {
-    var list = phones.map(digits).join(',');
-    return isIOS() ? 'sms:/open?addresses=' + list : 'sms:' + list;
-  }
-
-  /** 단체 문자 (관리자와 방문자만) */
-  function openGroupSms(slot) {
-    if (!canGroupSms()) return;
-    var people = (slot.confirmed || []).filter(function (p) { return p.phone; });
-    if (!people.length) return;
-    sheetState = { group: slot.id };
-    openPanel('이 칸 모두에게 문자', slotTitle(slot) + (slot.time ? ' · ' + timeText(slot.time) : ''));
-    var ul = el('ul', 'sms-list');
-    people.forEach(function (p) { ul.appendChild(el('li', '', p.name + '  ' + p.phone)); });
-    $('sheetBody').appendChild(ul);
-    $('sheetBody').appendChild(el('p', 'sms-help', '문자 앱이 열리면 받는 사람이 모두 들어갔는지 확인하신 뒤 보내 주세요.'));
-    addLinkAction('✉ 문자 앱 열기 (' + people.length + '명)', 'btn-primary', groupSmsHref(people.map(function (p) { return p.phone; })));
-    addAction('닫기', 'btn-plain', closeSheet);
-  }
-
   function choiceGroup(label, options, value, onChange, hint) {
     var wrap = el('div', 'choice');
     wrap.appendChild(el('div', 'choice-label', label));
@@ -997,12 +975,6 @@
   function onBoardClick(ev) {
     var call = closestWith(ev.target, 'data-call', ev.currentTarget);
     if (call) { openContact(call.getAttribute('data-name'), call.getAttribute('data-phone')); return; }
-    var group = closestWith(ev.target, 'data-group', ev.currentTarget);
-    if (group) {
-      var slot = findSlot(group.getAttribute('data-group'));
-      if (slot) openGroupSms(slot);
-      return;
-    }
     var add = closestWith(ev.target, 'data-add', ev.currentTarget);
     if (add && !add.disabled) {
       var s = findSlot(add.getAttribute('data-add'));
