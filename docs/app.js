@@ -210,6 +210,11 @@
     return base + (slot.dow ? ' (' + slot.dow + ')' : '');
   }
   function itemText(slot) { return ITEM_NAME[slot.item] || slot.item; }
+  /** '2026-12-30' → '30일(수)' */
+  function shortDay(slot) {
+    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(slot.date);
+    return (m ? Number(m[3]) + '일' : slot.date) + (slot.dow ? '(' + slot.dow + ')' : '');
+  }
   // A, B는 "A팀"으로, 그 밖의 값(함께할 사람 이름 등)은 그대로 보여 줍니다.
   function teamText(slot) {
     if (!slot.team || slot.team === '공통') return '';
@@ -283,7 +288,7 @@
    * 날짜 카드 → 항목 → (시간 제목) 순서로 화면 뼈대를 그리고,
    * 칸 하나하나는 drawGroup(group, showTime)이 그립니다.
    */
-  function drawDays(container, slots, drawGroup) {
+  function drawDays(container, slots, drawGroup, merged) {
     container.textContent = '';
     if (!slots.length) {
       container.appendChild(el('p', 'empty', '아직 일정이 올라오지 않았습니다.'));
@@ -295,12 +300,19 @@
       card.appendChild(el('h2', 'day-title', day.label));
       day.items.forEach(function (it) {
         var block = el('div', 'item');
-        block.appendChild(el('h3', 'item-title', ITEM_NAME[it.item] || it.item));
-        var showTime = it.times.length > 1;
-        it.times.forEach(function (t) {
-          if (showTime && t.time) block.appendChild(el('div', 'time-title', timeText(t.time)));
-          block.appendChild(drawGroup(t.slots, showTime));
-        });
+        if (merged) {
+          // 항목·날짜·시간·장소를 묶음 제목 한 줄로 합칩니다. (예: 30일(수) 오전 봉사 · 9:45 · 전시대)
+          it.times.forEach(function (t) {
+            block.appendChild(drawGroup(t.slots, false, { item: it.item }));
+          });
+        } else {
+          block.appendChild(el('h3', 'item-title', ITEM_NAME[it.item] || it.item));
+          var showTime = it.times.length > 1;
+          it.times.forEach(function (t) {
+            if (showTime && t.time) block.appendChild(el('div', 'time-title', timeText(t.time)));
+            block.appendChild(drawGroup(t.slots, showTime));
+          });
+        }
         card.appendChild(block);
       });
       container.appendChild(card);
@@ -401,9 +413,9 @@
     var lead = '확정된 분의 이름이 바로 보입니다. 이름을 누르면 전화하거나 문자를 보낼 수 있습니다.';
     if (!data.isVisitor && !isReadOnly()) lead += ' "＋ 빈자리"를 누르면 그 칸에 바로 신청할 수 있습니다.';
     $('boardLead').textContent = lead;
-    drawDays($('board'), data.slots, function (group, showTime) {
-      return drawGroupBox(group, showTime, renderBoardSlot, true);
-    });
+    drawDays($('board'), data.slots, function (group, showTime, heading) {
+      return drawGroupBox(group, showTime, renderBoardSlot, true, heading);
+    }, true);
   }
 
   /** 팀 이름(순회 감독자) → 몇 번째 부부인지 */
@@ -419,7 +431,7 @@
   function coupleCard(index, pair, rows) {
     var mine = rows.some(function (r) { return r.className.indexOf('is-mine') >= 0; });
     var card = el('div', 'couple couple-c' + (index % 2) + (mine ? ' is-mine' : ''));
-    card.appendChild(el('div', 'couple-head', pair.join(' · ') + ' 부부'));
+    card.setAttribute('aria-label', pair.join(' · ') + ' 부부');
     rows.forEach(function (r) {
       r.className += ' in-couple';
       card.appendChild(r);
@@ -431,17 +443,31 @@
    * 같은 시간대 칸들을 묶어 그립니다.
    * 시간·장소·인도자가 모두 같으면 묶음 위에 한 번만 쓰고, 칸 제목은 이름과 인원만 남깁니다.
    */
-  function drawGroupBox(group, showTime, drawSlot, byCouple) {
+  function drawGroupBox(group, showTime, drawSlot, byCouple, heading) {
     var wrap = el('div', 'bslots');
     var place = group[0].place;
     var samePlace = group.every(function (s) { return s.place === place; });
     var parts = [];
-    if (!showTime && group[0].time) parts.push(timeText(group[0].time));
-    if (samePlace && place) parts.push(place);
-    if (parts.length && (group.length > 1 || teamText(group[0]))) {
-      wrap.appendChild(el('div', 'group-head', parts.join(' · ')));
+    var shared;
+    if (heading) {
+      // 예: "30일(수) 오전 봉사 · 9:45 · 전시대 (왕국회관) · 인도 김종원"
+      var itemName = ITEM_NAME[heading.item] || heading.item;
+      parts.push(shortDay(group[0]) + ' ' + itemName);
+      var t = timeText(group[0].time);
+      var ampm = /^(오전|오후) /.exec(t);
+      if (ampm && itemName.indexOf(ampm[1]) === 0) t = t.substring(ampm[0].length);
+      if (t) parts.push(t);
+      if (samePlace && place) parts.push(place);
+      wrap.appendChild(el('div', 'group-head is-merged', parts.join(' · ')));
+      shared = true;
+    } else {
+      if (!showTime && group[0].time) parts.push(timeText(group[0].time));
+      if (samePlace && place) parts.push(place);
+      if (parts.length && (group.length > 1 || teamText(group[0]))) {
+        wrap.appendChild(el('div', 'group-head', parts.join(' · ')));
+      }
+      shared = parts.length > 0 && (group.length > 1 || teamText(group[0]));
     }
-    var shared = parts.length > 0 && (group.length > 1 || teamText(group[0]));
     var couples = (state.data && state.data.couples) || [];
     var idx = byCouple ? coupleIndex() : {};
     var cards = {};
@@ -562,9 +588,9 @@
   /* ---------- 확정 관리 (관리자) ---------- */
 
   function renderAdmin(data) {
-    drawDays($('admin'), data.slots, function (group, showTime) {
-      return drawGroupBox(group, showTime, renderAdminSlot);
-    });
+    drawDays($('admin'), data.slots, function (group, showTime, heading) {
+      return drawGroupBox(group, showTime, renderAdminSlot, false, heading);
+    }, true);
   }
 
   function renderAdminSlot(slot, hideTime, hidePlace) {

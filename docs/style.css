@@ -390,23 +390,16 @@ button:focus-visible {
 
 /* 순회 감독자 부부 카드: 남편 칸과 아내 칸을 한 카드로 묶습니다 */
 .couple {
-  --couple: #3f6fb0;
-  --couple-tint: #e6eef8;
+  --couple: #2f4b7c;
+  --couple-tint: #e4e9f2;
   border: 1px solid var(--hairline);
   border-left: 6px solid var(--couple);
   border-radius: 12px;
   background: var(--canvas);
   overflow: hidden;
 }
-.couple-c1 { --couple: #7a5aa6; --couple-tint: #efe8f6; }
+.couple-c1 { --couple: #4b4f58; --couple-tint: #eaebee; }
 .couple.is-mine { border-color: var(--primary); border-left-color: var(--couple); box-shadow: 0 0 0 1px var(--primary); }
-.couple-head {
-  padding: 8px 12px;
-  background: var(--couple-tint);
-  color: var(--ink);
-  font-size: 17px;
-  font-weight: 700;
-}
 .bslot.in-couple {
   border: 0;
   border-radius: 0;
@@ -425,18 +418,24 @@ button:focus-visible {
   color: var(--ink);
   line-height: 1.45;
 }
+/* 항목·날짜까지 합친 제목 (확정 현황·확정 관리) */
+.group-head.is-merged {
+  border-left-width: 5px;
+  font-size: 18px;
+  font-weight: 700;
+}
 .bslot-info { font-size: 17px; color: var(--muted); }
 .bslot-count {
   margin-left: auto;
-  padding: 1px 10px;
+  padding: 2px 11px;
   border-radius: 9999px;
   background: var(--surface-card);
-  color: var(--muted);
-  font-size: 16px;
+  color: var(--body);
+  font-size: 17px;
   font-weight: 700;
   white-space: nowrap;
 }
-.bslot-count.is-full { background: var(--success-soft); color: var(--success); }
+.bslot-count.is-full { background: var(--success-soft); color: #1d5530; }
 .pchips > .bslot-count { align-self: center; }
 
 .people, .applicants { margin: 8px 0 0; padding: 0; list-style: none; }
@@ -455,7 +454,7 @@ button:focus-visible {
   border-radius: 9999px;
   background: var(--surface-card);
   color: var(--body);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
 }
 /* 보조로 함께하는 분 */
@@ -487,7 +486,7 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 46px;
+  min-height: 48px;
   padding: 6px 14px;
   border: 1px solid var(--line-strong);
   border-radius: 9999px;
@@ -500,15 +499,16 @@ button.pchip { cursor: pointer; }
 button.pchip:active { background: var(--surface-soft); }
 .pchip-name { font-size: 19px; font-weight: 700; }
 .pchip-tag {
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: 9999px;
   background: var(--surface-card);
   color: var(--body);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
 }
-.pchip-label { font-size: 14px; font-weight: 700; color: #8a5a17; }
-.pchip.is-helper { border-style: dashed; border-color: #d6a35a; background: #fdf6ea; }
+.pchip-label { font-size: 16px; font-weight: 700; color: #7a4c10; }
+/* 보조: 점선이 아닌 실선 + 옅은 노랑 바탕 (점선은 빈자리만 뜻함) */
+.pchip.is-helper { border: 1px solid #d6a35a; background: #fdf3e0; }
 .pchip.is-me { border: 2px solid var(--primary); }
 .pchip.is-me .pchip-name::after { content: " (나)"; color: var(--primary-active); font-size: 15px; }
 .pchip-memo { margin-top: 6px; font-size: 16px; color: var(--muted); }
