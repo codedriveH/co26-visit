@@ -48,6 +48,14 @@ export default {
         case 'toggle': out = await apiToggle(db, req); break;
         case 'updateExtra': out = await apiUpdateExtra(db, req); break;
         case 'setAssign': out = await apiSetAssign(db, req); break;
+        case 'opsGet': out = await opsGet(db, req); break;
+        case 'opsSaveVisit': out = await opsSaveVisit(db, req); break;
+        case 'opsNewVisit': out = await opsNewVisit(db, req); break;
+        case 'opsSavePerson': out = await opsSavePerson(db, req); break;
+        case 'opsDeletePerson': out = await opsDeletePerson(db, req); break;
+        case 'opsSaveSlot': out = await opsSaveSlot(db, req); break;
+        case 'opsDeleteSlot': out = await opsDeleteSlot(db, req); break;
+        case 'opsExport': out = await opsExport(db, req); break;
         default: throw apiError('BAD_REQUEST', '알 수 없는 요청입니다.');
       }
     } catch (err) {
@@ -160,16 +168,28 @@ export function deadlineText(iso) {
 /* ---------- 데이터베이스 읽기 ---------- */
 
 async function activeVisit(db) {
-  const v = await db.prepare('SELECT id, title, deadline, published FROM visits WHERE active = 1 ORDER BY created_at DESC LIMIT 1').first();
+  const v = await db.prepare('SELECT * FROM visits WHERE active = 1 ORDER BY created_at DESC LIMIT 1').first();
   if (!v) throw apiError('NO_VISIT', '진행 중인 방문 일정이 없습니다. 관리자에게 문의해 주세요.');
+  return visitInfo(v);
+}
+
+function visitInfo(v) {
   const deadline = v.deadline || '';
   const dl = Date.parse(deadline);
+  let visitors = [];
+  try { visitors = JSON.parse(v.visitors || '[]'); } catch (e) { visitors = []; }
   return {
     id: v.id,
     title: v.title,
+    start: v.start_date || '',
+    end: v.end_date || '',
+    visitors: Array.isArray(visitors) ? visitors.map(String) : [],
     deadline: deadline,
-    closed: !isNaN(dl) && Date.now() > dl,
-    published: v.published === 1
+    accepting: v.accepting !== 0,
+    // 신청을 받지 않거나 마감 시각이 지나면 마감
+    closed: v.accepting === 0 || (!isNaN(dl) && Date.now() > dl),
+    published: v.published === 1,
+    active: v.active === 1
   };
 }
 
@@ -196,7 +216,11 @@ async function loadSlots(db, visitId) {
   const r = await db.prepare('SELECT * FROM slots WHERE visit_id = ? ORDER BY ord').bind(visitId).all();
   const out = r.results.map(s => ({
     id: s.id, date: s.date, dow: dowOf(s.date), item: s.item, team: s.team || '공통',
-    time: s.time, place: s.place, need: Number(s.need) || 0, open: s.open === 1,
+    time: s.time,
+    // 화면에는 "장소 · 인도 ○○○" 한 줄로 보냅니다. (구글 서버와 같은 모양)
+    place: [s.place, s.leader ? '인도 ' + s.leader : ''].filter(Boolean).join(' · '),
+    rawPlace: s.place, leader: s.leader,
+    need: Number(s.need) || 0, open: s.open === 1,
     prefer: s.prefer, order: s.ord
   }));
   out.sort(compareSlots);
@@ -269,9 +293,9 @@ async function authUser(db, token) {
   return { name: me.name, role: me.role, roster: roster };
 }
 
-/** 방문자(순회 감독자 부부)를 위에서부터 두 명씩 한 부부로 묶습니다. */
-function visitorCouples(roster) {
-  const v = roster.filter(p => p.role === ROLE.VISITOR).map(p => p.name);
+/** 순회 감독자 부부: 방문 회차에 고른 순서(없으면 명단의 방문자 순서)대로 두 명씩 묶습니다. */
+function visitorCouples(roster, visit) {
+  const v = visit && visit.visitors.length ? visit.visitors : roster.filter(p => p.role === ROLE.VISITOR).map(p => p.name);
   const out = [];
   for (let i = 0; i + 1 < v.length; i += 2) out.push([v[i], v[i + 1]]);
   return out;
@@ -359,7 +383,9 @@ async function buildData(db, user) {
     isVisitor: isVisitor,
     slots: outSlots,
     mine: mine,
-    couples: visitorCouples(user.roster),
+    couples: visitorCouples(user.roster, visit),
+    ops: isAdmin ? true : undefined,     // 새 서버에만 있는 "운영" 기능
+    visitTitle: visit.title,
     people: isAdmin ? user.roster.filter(p => p.role !== ROLE.VISITOR).map(p => ({ name: p.name, gender: p.gender })) : undefined,
     deadlineText: visit.deadline ? deadlineText(visit.deadline) : '',
     closed: visit.closed,
@@ -530,4 +556,303 @@ async function apiSetAssign(db, req) {
   }
   await log(db, target, (applied ? '확정' : '확정·직접추가') + '(앱:' + user.name + ')', slotId);
   return buildData(db, await authUser(db, req.token));
+}
+
+/* ======================================================================
+ * 운영 (관리자 전용): 방문 설정, 명단, 일정, 내보내기
+ * 구글 시트에서 직접 고치던 일을 화면에서 합니다.
+ * ==================================================================== */
+
+const ITEM_SHORT = { '오전봉사': '오전', '점심식사': '점심', '오후봉사': '오후', '저녁식사': '저녁' };
+
+async function requireAdmin(db, token) {
+  const user = await authUser(db, token);
+  if (user.role !== ROLE.ADMIN) throw apiError('FORBIDDEN', '관리자만 할 수 있습니다.');
+  return user;
+}
+
+function isDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s)) && !isNaN(Date.parse(s + 'T00:00:00Z')); }
+
+function addDays(dateStr, n) {
+  const d = new Date(Date.parse(dateStr + 'T00:00:00Z') + n * 86400000);
+  return d.toISOString().substring(0, 10);
+}
+
+function daysBetween(a, b) {
+  return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+}
+
+/** 칸ID: 'MMDD-오전-팀' (식사처럼 팀이 공통이면 'MMDD-점심'). 겹치면 뒤에 -2, -3 */
+function makeSlotId(date, item, team, taken) {
+  const base = date.substring(5, 7) + date.substring(8, 10) + '-' + (ITEM_SHORT[item] || item) +
+    (team && team !== '공통' ? '-' + team : '');
+  let id = base, n = 2;
+  while (taken.has(id)) id = base + '-' + (n++);
+  taken.add(id);
+  return id;
+}
+
+/** 화면에서 받은 마감 시각 'yyyy-MM-ddTHH:mm'(한국 시각)을 ISO로 */
+function kstToIso(local) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(local || ''));
+  if (!m) return '';
+  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 9, +m[5])).toISOString();
+}
+
+/** ISO → 화면 입력칸용 'yyyy-MM-ddTHH:mm'(한국 시각) */
+function isoToKst(iso) {
+  const t = Date.parse(iso);
+  if (isNaN(t)) return '';
+  return new Date(t + 9 * 3600 * 1000).toISOString().substring(0, 16);
+}
+
+function cleanName(s) { return cleanText(s, 20).replace(/\s+/g, ''); }
+
+/** 운영 화면에 필요한 자료 한 번에 */
+async function opsGet(db, req) {
+  const user = await requireAdmin(db, req.token);
+  return opsData(db, user);
+}
+
+async function opsData(db, user) {
+  const visit = await activeVisit(db);
+  const [slots, counts, visitsRes] = await Promise.all([
+    loadSlots(db, visit.id),
+    db.prepare('SELECT slot_id, SUM(status != ?) AS applied, SUM(status = ?) AS assigned FROM apps WHERE visit_id = ? GROUP BY slot_id')
+      .bind(ST.CANCEL, ST.ASSIGN, visit.id).all(),
+    db.prepare('SELECT v.*, (SELECT COUNT(*) FROM apps a WHERE a.visit_id = v.id AND a.status = ?) AS assigned, ' +
+      '(SELECT COUNT(*) FROM slots s WHERE s.visit_id = v.id) AS slot_count FROM visits v ORDER BY v.start_date DESC, v.created_at DESC')
+      .bind(ST.ASSIGN).all()
+  ]);
+  const cnt = {};
+  counts.results.forEach(c => { cnt[c.slot_id] = c; });
+  const visits = visitsRes.results.map(v => {
+    const i = visitInfo(v);
+    return { id: i.id, title: i.title, start: i.start, end: i.end, active: i.active, assigned: v.assigned, slots: v.slot_count };
+  });
+  return {
+    ok: true,
+    visit: {
+      id: visit.id, title: visit.title, start: visit.start, end: visit.end, visitors: visit.visitors,
+      deadline: isoToKst(visit.deadline), deadlineText: visit.deadline ? deadlineText(visit.deadline) : '',
+      accepting: visit.accepting, published: visit.published, closed: visit.closed
+    },
+    visits: visits,
+    people: user.roster.map(p => ({ name: p.name, phone: formatPhone(p.phone), gender: p.gender, role: p.role })),
+    slots: slots.map(s => ({
+      id: s.id, date: s.date, dow: s.dow, item: s.item, team: s.team, time: s.time,
+      place: s.rawPlace, leader: s.leader, need: s.need, open: s.open, prefer: s.prefer,
+      applied: cnt[s.id] ? cnt[s.id].applied : 0, assigned: cnt[s.id] ? cnt[s.id].assigned : 0
+    }))
+  };
+}
+
+/** 방문 설정: 제목, 기간, 마감, 신청 받기, 결과 공개 */
+async function opsSaveVisit(db, req) {
+  const user = await requireAdmin(db, req.token);
+  const visit = await activeVisit(db);
+  const v = req.visit || {};
+  const title = cleanText(v.title, 40) || visit.title;
+  const start = v.start === undefined ? visit.start : String(v.start);
+  const end = v.end === undefined ? visit.end : String(v.end);
+  if ((start && !isDate(start)) || (end && !isDate(end))) throw apiError('BAD_REQUEST', '날짜 형식이 맞지 않습니다.');
+  if (start && end && end < start) throw apiError('BAD_REQUEST', '끝나는 날이 시작일보다 앞입니다.');
+  const deadline = v.deadline === undefined ? visit.deadline : (v.deadline ? kstToIso(v.deadline) : '');
+  if (v.deadline && !deadline) throw apiError('BAD_REQUEST', '마감 시각 형식이 맞지 않습니다.');
+  const accepting = v.accepting === undefined ? visit.accepting : v.accepting === true;
+  const published = v.published === undefined ? visit.published : v.published === true;
+  await db.prepare('UPDATE visits SET title = ?, start_date = ?, end_date = ?, deadline = ?, accepting = ?, published = ? WHERE id = ?')
+    .bind(title, start, end, deadline, accepting ? 1 : 0, published ? 1 : 0, visit.id).run();
+  await log(db, user.name, '방문설정', '');
+  return opsData(db, user);
+}
+
+/**
+ * 새 방문 시작: 회차를 만들고, 지난 방문 일정을 날짜만 옮겨 복사합니다.
+ * 순회 감독자 부부(팀 이름)는 지난 방문의 부부 순서대로 새 부부로 바꿉니다.
+ */
+async function opsNewVisit(db, req) {
+  const user = await requireAdmin(db, req.token);
+  const v = req.visit || {};
+  const start = String(v.start || ''), end = String(v.end || '');
+  if (!isDate(start) || !isDate(end) || end < start) throw apiError('BAD_REQUEST', '방문 기간을 확인해 주세요.');
+  const visitors = (Array.isArray(v.visitors) ? v.visitors : []).map(cleanName).filter(Boolean);
+  if (visitors.length < 2 || visitors.length % 2) throw apiError('BAD_REQUEST', '순회 감독자 부부를 두 분씩 골라 주세요.');
+  if (new Set(visitors).size !== visitors.length) throw apiError('BAD_REQUEST', '같은 분을 두 번 고르셨습니다.');
+  const names = new Set(user.roster.map(p => p.name));
+  const missing = visitors.filter(n => !names.has(n));
+  if (missing.length) throw apiError('NOT_FOUND', missing.join(', ') + ' 님이 명단에 없습니다. 명단에 먼저 추가해 주세요.');
+
+  const title = cleanText(v.title, 40) || (Number(start.substring(0, 4)) + '년 ' + Number(start.substring(5, 7)) + '월 순회 방문');
+  let id = start.substring(0, 7), n = 2;
+  while (await db.prepare('SELECT 1 FROM visits WHERE id = ?').bind(id).first()) id = start.substring(0, 7) + '-' + (n++);
+
+  const stmts = [
+    db.prepare('UPDATE visits SET active = 0'),
+    db.prepare('INSERT INTO visits (id, title, start_date, end_date, visitors, deadline, accepting, published, active) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 1)')
+      .bind(id, title, start, end, JSON.stringify(visitors), ''),
+    // 권한의 "방문자"도 새 부부로 바꿉니다. (관리자는 그대로)
+    db.prepare('UPDATE people SET role = ? WHERE role = ?').bind('', ROLE.VISITOR)
+  ];
+  visitors.forEach(nm => stmts.push(db.prepare('UPDATE people SET role = ? WHERE name = ? AND role != ?').bind(ROLE.VISITOR, nm, ROLE.ADMIN)));
+
+  let copied = 0;
+  const fromId = String(v.copyFrom || '');
+  if (fromId) {
+    const from = await db.prepare('SELECT * FROM visits WHERE id = ?').bind(fromId).first();
+    if (!from) throw apiError('NOT_FOUND', '복사할 방문을 찾을 수 없습니다.');
+    const fromInfo = visitInfo(from);
+    const old = await loadSlots(db, fromId);
+    const fromStart = fromInfo.start || (old[0] && old[0].date) || start;
+    const shift = daysBetween(fromStart, start);
+    const teamMap = {};
+    fromInfo.visitors.forEach((nm, i) => { if (visitors[i]) teamMap[nm] = visitors[i]; });
+    const taken = new Set();
+    old.forEach((s, i) => {
+      const date = addDays(s.date, shift);
+      const team = teamMap[s.team] || s.team;
+      const sid = makeSlotId(date, s.item, team, taken);
+      stmts.push(db.prepare('INSERT INTO slots (visit_id, id, date, item, team, time, place, leader, need, open, prefer, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(id, sid, date, s.item, team, s.time, s.rawPlace, '', s.need, 1, s.prefer, i + 1));
+      copied++;
+    });
+  }
+  stmts.push(db.prepare('INSERT INTO logs (name, action, slot_id) VALUES (?, ?, ?)').bind(user.name, '새방문:' + id, ''));
+  await db.batch(stmts);   // 한꺼번에 처리 (중간에 실패하면 아무것도 바뀌지 않음)
+  const out = await opsData(db, await authUser(db, req.token));
+  out.copied = copied;
+  return out;
+}
+
+/** 명단 추가·수정. orig가 있으면 그 사람을 고칩니다. 이름을 바꾸면 신청 기록도 함께 바꿉니다. */
+async function opsSavePerson(db, req) {
+  const user = await requireAdmin(db, req.token);
+  const p = req.person || {};
+  const orig = cleanName(p.orig);
+  const name = cleanName(p.name);
+  const phone = normPhone(p.phone);
+  const gender = p.gender === '형제' || p.gender === '자매' ? p.gender : '';
+  const role = p.role === ROLE.ADMIN || p.role === ROLE.VISITOR ? p.role : '';
+  if (!name) throw apiError('BAD_REQUEST', '이름을 입력해 주세요.');
+  if (!/^01\d{8,9}$/.test(phone)) throw apiError('BAD_REQUEST', '휴대폰 번호를 확인해 주세요. (예: 010-1234-5678)');
+  if (orig === user.name && role !== ROLE.ADMIN) throw apiError('FORBIDDEN', '본인의 관리자 권한은 뺄 수 없습니다.');
+
+  const exists = await db.prepare('SELECT name FROM people WHERE name = ?').bind(name).first();
+  if (exists && name !== orig) throw apiError('DUPLICATE', name + ' 님은 이미 명단에 있습니다. 동명이인이면 이름 뒤에 구별할 글자를 붙여 주세요. (예: ' + name + 'A)');
+
+  if (!orig) {
+    const ord = await db.prepare('SELECT COALESCE(MAX(ord), 0) + 1 AS n FROM people').first();
+    await db.prepare('INSERT INTO people (name, phone, gender, role, ord) VALUES (?, ?, ?, ?, ?)')
+      .bind(name, phone, gender, role, ord.n).run();
+    await log(db, user.name, '명단추가:' + name, '');
+  } else {
+    const before = await db.prepare('SELECT name FROM people WHERE name = ?').bind(orig).first();
+    if (!before) throw apiError('NOT_FOUND', '명단에서 찾을 수 없습니다. 새로 고쳐 주세요.');
+    const stmts = [db.prepare('UPDATE people SET name = ?, phone = ?, gender = ?, role = ? WHERE name = ?').bind(name, phone, gender, role, orig)];
+    if (name !== orig) {
+      // 이름이 바뀌면 신청 기록, 로그인, 칸의 팀 이름(순회 감독자), 인도자도 함께 바꿉니다.
+      stmts.push(db.prepare('UPDATE apps SET name = ? WHERE name = ?').bind(name, orig));
+      stmts.push(db.prepare('UPDATE sessions SET name = ? WHERE name = ?').bind(name, orig));
+      stmts.push(db.prepare('UPDATE slots SET team = ? WHERE team = ?').bind(name, orig));
+      stmts.push(db.prepare('UPDATE slots SET leader = ? WHERE leader = ?').bind(name, orig));
+      const vs = await db.prepare('SELECT id, visitors FROM visits').all();
+      vs.results.forEach(v => {
+        const list = visitInfo(v).visitors;
+        if (list.includes(orig)) {
+          stmts.push(db.prepare('UPDATE visits SET visitors = ? WHERE id = ?').bind(JSON.stringify(list.map(x => (x === orig ? name : x))), v.id));
+        }
+      });
+    }
+    stmts.push(db.prepare('INSERT INTO logs (name, action, slot_id) VALUES (?, ?, ?)').bind(user.name, '명단수정:' + orig + (name !== orig ? '→' + name : ''), ''));
+    await db.batch(stmts);
+  }
+  return opsData(db, await authUser(db, req.token));
+}
+
+/** 명단에서 빼기. 이번 방문에 확정된 칸이 있으면 먼저 확정을 풀어야 합니다. */
+async function opsDeletePerson(db, req) {
+  const user = await requireAdmin(db, req.token);
+  const name = cleanName(req.name);
+  if (name === user.name) throw apiError('FORBIDDEN', '본인은 명단에서 뺄 수 없습니다.');
+  const visit = await activeVisit(db);
+  const assigned = await db.prepare('SELECT COUNT(*) AS n FROM apps WHERE visit_id = ? AND name = ? AND status = ?')
+    .bind(visit.id, name, ST.ASSIGN).first();
+  if (assigned.n > 0) throw apiError('ASSIGNED', name + ' 님은 이번 방문에 확정된 칸이 ' + assigned.n + '개 있습니다. "확정 관리"에서 먼저 풀어 주세요.');
+  if (visit.visitors.includes(name)) throw apiError('FORBIDDEN', '이번 방문의 순회 감독자 부부는 뺄 수 없습니다.');
+  await db.batch([
+    db.prepare('UPDATE apps SET status = ? WHERE visit_id = ? AND name = ? AND status != ?').bind(ST.CANCEL, visit.id, name, ST.CANCEL),
+    db.prepare('DELETE FROM sessions WHERE name = ?').bind(name),
+    db.prepare('DELETE FROM people WHERE name = ?').bind(name),
+    db.prepare('INSERT INTO logs (name, action, slot_id) VALUES (?, ?, ?)').bind(user.name, '명단삭제:' + name, '')
+  ]);
+  return opsData(db, await authUser(db, req.token));
+}
+
+/** 일정 칸 추가·수정 */
+async function opsSaveSlot(db, req) {
+  const user = await requireAdmin(db, req.token);
+  const visit = await activeVisit(db);
+  const s = req.slot || {};
+  const date = String(s.date || '');
+  const item = ITEMS.includes(s.item) ? s.item : '';
+  if (!isDate(date)) throw apiError('BAD_REQUEST', '날짜를 확인해 주세요.');
+  if (!item) throw apiError('BAD_REQUEST', '항목(오전 봉사, 점심 식사 등)을 골라 주세요.');
+  const team = cleanName(s.team) || '공통';
+  const time = cleanText(s.time, 10);
+  if (time && timeMinutes(time) < 0) throw apiError('BAD_REQUEST', '시간은 9:45 또는 13:45처럼 적어 주세요.');
+  const place = cleanText(s.place, 60);
+  const leader = cleanName(s.leader);
+  const need = Math.max(0, Math.min(30, Math.floor(Number(s.need) || 0)));
+  const open = s.open !== false;
+  const prefer = s.prefer === '형제' || s.prefer === '자매' ? s.prefer : '';
+
+  if (s.id) {
+    const r = await db.prepare('UPDATE slots SET date = ?, item = ?, team = ?, time = ?, place = ?, leader = ?, need = ?, open = ?, prefer = ? WHERE visit_id = ? AND id = ?')
+      .bind(date, item, team, time, place, leader, need, open ? 1 : 0, prefer, visit.id, String(s.id)).run();
+    if (!r.meta.changes) throw apiError('NOT_FOUND', '없는 칸입니다. 새로 고쳐 주세요.');
+    await log(db, user.name, '일정수정', String(s.id));
+  } else {
+    const rows = await db.prepare('SELECT id FROM slots WHERE visit_id = ?').bind(visit.id).all();
+    const taken = new Set(rows.results.map(r => r.id));
+    const id = makeSlotId(date, item, team, taken);
+    const ord = await db.prepare('SELECT COALESCE(MAX(ord), 0) + 1 AS n FROM slots WHERE visit_id = ?').bind(visit.id).first();
+    await db.prepare('INSERT INTO slots (visit_id, id, date, item, team, time, place, leader, need, open, prefer, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(visit.id, id, date, item, team, time, place, leader, need, open ? 1 : 0, prefer, ord.n).run();
+    await log(db, user.name, '일정추가', id);
+  }
+  return opsData(db, user);
+}
+
+/** 일정 칸 지우기. 확정된 분이 있으면 먼저 풀어야 합니다. 신청 기록도 함께 지웁니다. */
+async function opsDeleteSlot(db, req) {
+  const user = await requireAdmin(db, req.token);
+  const visit = await activeVisit(db);
+  const id = String(req.id || '');
+  const a = await db.prepare('SELECT SUM(status = ?) AS assigned, SUM(status != ?) AS applied FROM apps WHERE visit_id = ? AND slot_id = ?')
+    .bind(ST.ASSIGN, ST.CANCEL, visit.id, id).first();
+  if (a && a.assigned > 0) throw apiError('ASSIGNED', '확정된 분이 ' + a.assigned + '명 있습니다. "확정 관리"에서 먼저 풀어 주세요.');
+  await db.batch([
+    db.prepare('DELETE FROM apps WHERE visit_id = ? AND slot_id = ?').bind(visit.id, id),
+    db.prepare('DELETE FROM slots WHERE visit_id = ? AND id = ?').bind(visit.id, id),
+    db.prepare('INSERT INTO logs (name, action, slot_id) VALUES (?, ?, ?)').bind(user.name, '일정삭제', id)
+  ]);
+  return opsData(db, user);
+}
+
+/** 내보내기용 전체 자료 (지난 방문도 가능) */
+async function opsExport(db, req) {
+  const user = await requireAdmin(db, req.token);
+  const visitId = String(req.visitId || '') || (await activeVisit(db)).id;
+  const v = await db.prepare('SELECT * FROM visits WHERE id = ?').bind(visitId).first();
+  if (!v) throw apiError('NOT_FOUND', '방문을 찾을 수 없습니다.');
+  const visit = visitInfo(v);
+  const [slots, apps] = await Promise.all([loadSlots(db, visitId), loadApps(db, visitId)]);
+  await log(db, user.name, '내보내기:' + visitId, '');
+  return {
+    ok: true,
+    visit: { id: visit.id, title: visit.title, start: visit.start, end: visit.end, visitors: visit.visitors },
+    people: user.roster.map(p => ({ name: p.name, phone: formatPhone(p.phone), gender: p.gender, role: p.role })),
+    slots: slots.map(s => ({ id: s.id, date: s.date, dow: s.dow, item: s.item, team: s.team, time: s.time, place: s.rawPlace, leader: s.leader, need: s.need, open: s.open })),
+    apps: apps.map(a => ({ slotId: a.slotId, name: a.name, time: a.time, status: a.status, car: a.car !== '', meal: a.meal, teams: a.teams, memo: a.memo, helper: a.part === PART_HELPER, order: a.order }))
+  };
 }

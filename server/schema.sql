@@ -7,7 +7,11 @@
 CREATE TABLE IF NOT EXISTS visits (
   id         TEXT PRIMARY KEY,           -- 예: '2026-12'
   title      TEXT NOT NULL DEFAULT '',   -- 예: '2026년 12월 순회 방문'
+  start_date TEXT NOT NULL DEFAULT '',   -- 방문 시작일 yyyy-MM-dd
+  end_date   TEXT NOT NULL DEFAULT '',   -- 방문 끝나는 날
+  visitors   TEXT NOT NULL DEFAULT '[]', -- 순회 감독자 부부 이름 (JSON, 두 명씩 한 부부)
   deadline   TEXT NOT NULL DEFAULT '',   -- 신청 마감 (ISO 시각, 비우면 마감 없음)
+  accepting  INTEGER NOT NULL DEFAULT 1, -- 0이면 신청 받지 않음
   published  INTEGER NOT NULL DEFAULT 0, -- 1이면 결과 공개(신청·취소 막힘)
   active     INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -31,6 +35,7 @@ CREATE TABLE IF NOT EXISTS slots (
   team     TEXT NOT NULL DEFAULT '공통',
   time     TEXT NOT NULL DEFAULT '',
   place    TEXT NOT NULL DEFAULT '',
+  leader   TEXT NOT NULL DEFAULT '',     -- 인도자
   need     INTEGER NOT NULL DEFAULT 0,
   open     INTEGER NOT NULL DEFAULT 1,
   prefer   TEXT NOT NULL DEFAULT '',     -- 추천 성별
