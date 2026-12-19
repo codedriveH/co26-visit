@@ -103,6 +103,7 @@
     state.token = '';
     state.data = null;
     state.tab = 'board';
+    if (window.CoOps) window.CoOps.reset();
     saveToken('');
     closeSheet();
     showView('login');
@@ -191,6 +192,7 @@
     $('boardView').hidden = true;
     $('applyView').hidden = true;
     $('adminView').hidden = true;
+    $('opsView').hidden = true;
     var notice = $('notice');
     notice.hidden = false;
     notice.textContent = message + ' 위의 "새로 고침"을 눌러 주세요.';
@@ -329,6 +331,8 @@
     if (d.isVisitor) return ['board'];
     var tabs = ['board', 'apply'];
     if (d.isAdmin) tabs.push('admin');
+    // 운영 탭은 새 서버(Cloudflare)에서만 보입니다. 구글 서버에는 ops 표시가 없습니다.
+    if (d.isAdmin && d.ops && window.CoOps) tabs.push('ops');
     return tabs;
   }
 
@@ -353,10 +357,12 @@
     $('boardView').hidden = state.tab !== 'board';
     $('applyView').hidden = state.tab !== 'apply';
     $('adminView').hidden = state.tab !== 'admin';
+    $('opsView').hidden = state.tab !== 'ops';
 
     if (state.tab === 'board') renderBoard(data);
     if (state.tab === 'apply') renderApply(data);
     if (state.tab === 'admin') renderAdmin(data);
+    if (state.tab === 'ops') window.CoOps.show($('ops'));
   }
 
   function renderTop(data) {
@@ -1142,6 +1148,21 @@
     window.location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(window.location.href);
   }
 
+  /* ---------- 운영 탭(ops.js)에 넘겨줄 도구 ---------- */
+
+  function opsTools() {
+    return {
+      api: api, el: el, toast: toast, showLoading: showLoading, hideLoading: hideLoading,
+      openPanel: function (title, sub) { sheetState = { ops: true }; openPanel(title, sub); },
+      body: function () { return $('sheetBody'); },
+      addAction: addAction, closeSheet: closeSheet,
+      // 운영 탭에서 바꾼 뒤 다른 탭 자료도 조용히 최신으로 (화면은 다시 그리지 않음)
+      refreshData: function () {
+        api('getData', {}).then(function (res) { setData(res); renderTop(res); }, function () {});
+      }
+    };
+  }
+
   /* ---------- 시작 ---------- */
 
   function start() {
@@ -1158,6 +1179,7 @@
   }
 
   function init() {
+    if (window.CoOps) window.CoOps.init(opsTools());
     $('loginForm').addEventListener('submit', onLoginSubmit);
     $('logoutBtn').addEventListener('click', logout);
     $('refreshBtn').addEventListener('click', function () {

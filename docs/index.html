@@ -64,6 +64,7 @@
         <button type="button" class="tab" role="tab" data-tab="board">확정 현황</button>
         <button type="button" class="tab" role="tab" data-tab="apply">신청하기</button>
         <button type="button" class="tab" role="tab" data-tab="admin">확정 관리</button>
+        <button type="button" class="tab" role="tab" data-tab="ops" hidden>운영</button>
       </nav>
     </header>
 
@@ -90,6 +91,11 @@
         <div id="admin"></div>
       </section>
 
+      <!-- 운영 (관리자, 새 서버에서만) -->
+      <section id="opsView" hidden>
+        <div id="ops"></div>
+      </section>
+
       <p class="foot-help">바꾸실 내용이 있는데 잘 안 되면 김유민 형제에게 연락해 주세요.</p>
     </main>
   </div>
@@ -114,6 +120,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="config.js"></script>
+  <script src="ops.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
