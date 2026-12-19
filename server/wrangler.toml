@@ -8,4 +8,4 @@ workers_dev = true
 binding = "DB"
 database_name = "co26-visit"
 # 데이터베이스를 만든 뒤 나오는 번호로 바꿉니다. (비밀값이 아니라 공개되어도 괜찮습니다)
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "d9f802f6-51d1-4a13-a720-27cd49564b24"

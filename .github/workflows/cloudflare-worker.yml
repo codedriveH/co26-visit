@@ -1,0 +1,18 @@
+# server 폴더가 바뀌면 Cloudflare Workers(서버)에 자동으로 올립니다.
+name: Deploy server to Cloudflare Workers
+on:
+  push:
+    branches: [main]
+    paths: ['server/src/**', 'server/wrangler.toml', '.github/workflows/cloudflare-worker.yml']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 6bd4ef266f4100fb740fd286c8a92a52
+          workingDirectory: server
+          command: deploy
