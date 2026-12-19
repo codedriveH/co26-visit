@@ -1,0 +1,11 @@
+# Cloudflare Workers 설정 (순회 방문 신청 API)
+name = "co26-visit-api"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "co26-visit"
+# 데이터베이스를 만든 뒤 나오는 번호로 바꿉니다. (비밀값이 아니라 공개되어도 괜찮습니다)
+database_id = "00000000-0000-0000-0000-000000000000"

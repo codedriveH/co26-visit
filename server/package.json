@@ -1,0 +1,15 @@
+{
+  "name": "co26-visit-api",
+  "version": "1.0.0",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "bash test/run.sh",
+    "dev": "wrangler dev --local"
+  },
+  "devDependencies": {
+    "wrangler": "^3.114.17"
+  },
+  "private": true
+}

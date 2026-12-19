@@ -6,3 +6,6 @@
 .env*
 .DS_Store
 node_modules/
+
+# 새 서버 개발 중 생기는 로컬 데이터베이스
+.wrangler/
